@@ -1,0 +1,2605 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="EE291F Innovus 数字后端实现学习手册：Floorplan、Placement、CTS、Route 全流程重点整理">
+<title>EE291F Innovus 数字后端实现 · 学习手册</title>
+<style>
+/* ============================================================
+   0. Design tokens
+   ============================================================ */
+:root{
+  color-scheme: light;
+  --bg:#f6f8fa;
+  --panel:#ffffff;
+  --panel-2:#eef3f8;
+  --ink:#15202d;
+  --ink-2:#344356;
+  --muted:#677789;
+  --line:#dde5ee;
+  --line-2:#c7d3e0;
+  --brand:#1d5f8a;
+  --brand-2:#2b7fb5;
+  --brand-soft:#e7f2f9;
+  --accent:#c2410c;
+  --accent-soft:#fff1e7;
+  --teal:#0f766e;
+  --teal-soft:#e4f4f1;
+  --gold:#9a6700;
+  --gold-soft:#fdf5df;
+  --red:#b42318;
+  --red-soft:#fdeceb;
+  --green:#15703a;
+  --green-soft:#e9f7ee;
+  --code-bg:#0f1722;
+  --code-ink:#dbe7f3;
+  --code-line:#243244;
+  --shadow:0 1px 2px rgba(16,32,52,.05), 0 10px 30px rgba(16,32,52,.06);
+  --radius:16px;
+  --sidebar:292px;
+}
+html[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0d141b;
+  --panel:#141d27;
+  --panel-2:#1a2531;
+  --ink:#e8eff6;
+  --ink-2:#bcc9d8;
+  --muted:#8d9cae;
+  --line:#263340;
+  --line-2:#354555;
+  --brand:#6bb8e8;
+  --brand-2:#8fcdf2;
+  --brand-soft:#122b3d;
+  --accent:#fb923c;
+  --accent-soft:#34200f;
+  --teal:#5eead4;
+  --teal-soft:#0e2b28;
+  --gold:#fbbf24;
+  --gold-soft:#2e2510;
+  --red:#f87171;
+  --red-soft:#2d1515;
+  --green:#4ade80;
+  --green-soft:#10261a;
+  --code-bg:#090f16;
+  --code-ink:#dbe7f3;
+  --code-line:#22303f;
+  --shadow:0 1px 2px rgba(0,0,0,.25), 0 12px 34px rgba(0,0,0,.28);
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font:16px/1.72 "Inter","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  text-rendering:optimizeLegibility;
+}
+a{color:var(--brand);text-decoration:none}
+a:hover{text-decoration:underline}
+p{margin:.7em 0}
+ul,ol{margin:.6em 0;padding-left:1.4em}
+li{margin:.3em 0}
+strong{color:var(--ink);font-weight:650}
+code{
+  font-family:"JetBrains Mono","Cascadia Code","SFMono-Regular",Consolas,monospace;
+  font-size:.88em;
+  background:var(--panel-2);
+  border:1px solid var(--line);
+  border-radius:5px;
+  padding:.08em .35em;
+  white-space:nowrap;
+}
+
+/* ============================================================
+   1. Shell
+   ============================================================ */
+.progress{
+  position:fixed;inset:0 auto auto 0;height:3px;width:0;
+  background:linear-gradient(90deg,var(--brand),var(--teal));
+  z-index:100;transition:width .1s linear;
+}
+.sidebar{
+  position:fixed;inset:0 auto 0 0;width:var(--sidebar);
+  background:var(--panel);
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;
+  z-index:60;
+}
+.sidebar .brand{
+  padding:22px 20px 14px;
+  border-bottom:1px solid var(--line);
+}
+.brand .kicker{
+  font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--muted);font-weight:700;
+}
+.brand .brand-title{font-size:17px;line-height:1.35;margin:7px 0 3px;letter-spacing:-.01em;font-weight:750}
+.brand .sub{font-size:12px;color:var(--muted)}
+.searchbox{padding:13px 14px 9px}
+.searchbox input{
+  width:100%;padding:9px 12px;border-radius:9px;
+  border:1px solid var(--line-2);background:var(--panel-2);
+  color:var(--ink);font:inherit;font-size:13px;outline:none;
+}
+.searchbox input:focus{border-color:var(--brand-2);box-shadow:0 0 0 3px var(--brand-soft)}
+nav#nav{flex:1;overflow-y:auto;padding:2px 10px 18px}
+.nav-group{margin:10px 0 2px}
+.nav-title{
+  font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--muted);font-weight:750;padding:8px 10px 4px;
+}
+nav#nav ul{list-style:none;margin:0;padding:0}
+nav#nav li a{
+  display:block;padding:6px 10px;border-radius:7px;
+  color:var(--ink-2);font-size:13px;line-height:1.4;
+  border-left:2px solid transparent;
+}
+nav#nav li a:hover{background:var(--panel-2);text-decoration:none;color:var(--ink)}
+nav#nav li a.active{
+  background:var(--brand-soft);color:var(--brand);
+  border-left-color:var(--brand);font-weight:650;
+}
+.sidebar-foot{
+  border-top:1px solid var(--line);padding:10px 14px;
+  display:flex;gap:8px;align-items:center;
+}
+.btn{
+  border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink-2);
+  border-radius:8px;padding:7px 10px;font:inherit;font-size:12px;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+}
+.btn:hover{border-color:var(--brand-2);color:var(--brand)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover{background:var(--brand-2);color:#fff}
+.main{
+  margin-left:var(--sidebar);
+  padding:34px 40px 100px;
+}
+.wrap{max-width:980px;margin:0 auto}
+
+/* ============================================================
+   2. Hero
+   ============================================================ */
+.hero{
+  position:relative;overflow:hidden;
+  background:
+    radial-gradient(900px 340px at 12% -10%,var(--brand-soft),transparent 70%),
+    radial-gradient(700px 300px at 92% 0%,var(--teal-soft),transparent 65%),
+    var(--panel);
+  border:1px solid var(--line);
+  border-radius:24px;
+  padding:42px 44px 36px;
+  box-shadow:var(--shadow);
+}
+.hero .eyebrow{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--brand);font-weight:750;
+}
+.hero .eyebrow::before{
+  content:"";width:26px;height:2px;background:var(--brand);border-radius:2px;
+}
+.hero h1{
+  font-size:clamp(30px,4.1vw,46px);line-height:1.14;
+  letter-spacing:-.03em;margin:15px 0 10px;max-width:15em;
+}
+.hero h1 em{font-style:normal;color:var(--brand)}
+.hero .lede{font-size:17px;color:var(--ink-2);max-width:46em;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.chip{
+  font-size:12px;font-weight:600;color:var(--ink-2);
+  background:var(--panel-2);border:1px solid var(--line);
+  border-radius:999px;padding:5px 11px;
+}
+.chip.brand{background:var(--brand-soft);border-color:transparent;color:var(--brand)}
+.chip.teal{background:var(--teal-soft);border-color:transparent;color:var(--teal)}
+.source-note{
+  margin-top:22px;padding-top:16px;border-top:1px dashed var(--line-2);
+  font-size:12.5px;color:var(--muted);max-width:60em;
+}
+.source-note strong{color:var(--ink-2)}
+
+/* ============================================================
+   3. Sections & typography
+   ============================================================ */
+.section{margin-top:46px;scroll-margin-top:22px}
+.section-head{display:flex;align-items:baseline;gap:14px;margin-bottom:8px}
+.section-head .num{
+  font-size:13px;font-weight:800;color:var(--brand);
+  letter-spacing:.08em;flex:none;
+}
+.section h2{
+  font-size:clamp(23px,2.5vw,31px);line-height:1.22;
+  letter-spacing:-.025em;margin:0;
+}
+.section .lead{font-size:16.5px;color:var(--ink-2);margin:6px 0 20px;max-width:52em}
+h3{
+  font-size:19px;line-height:1.35;letter-spacing:-.01em;
+  margin:34px 0 10px;padding-left:12px;
+  border-left:4px solid var(--brand);scroll-margin-top:20px;
+}
+h3 .tag{margin-left:8px;vertical-align:2px}
+h4{font-size:15.5px;margin:22px 0 6px;color:var(--ink)}
+.tag{
+  display:inline-block;font-size:10.5px;font-weight:750;letter-spacing:.06em;
+  padding:2px 7px;border-radius:5px;background:var(--panel-2);
+  color:var(--muted);border:1px solid var(--line);vertical-align:1px;
+}
+.tag.lab1{background:var(--brand-soft);color:var(--brand);border-color:transparent}
+.tag.lab2{background:var(--teal-soft);color:var(--teal);border-color:transparent}
+.tag.lab3{background:var(--gold-soft);color:var(--gold);border-color:transparent}
+.tag.lab4{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.tag.hot{background:var(--red-soft);color:var(--red);border-color:transparent}
+
+.card{
+  background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--radius);padding:22px 24px;box-shadow:var(--shadow);
+}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:1000px){.grid-3,.grid-4{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}}
+
+.mini{
+  background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:14px 15px;
+}
+.mini .k{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:750}
+.mini .v{font-size:21px;font-weight:750;letter-spacing:-.02em;margin-top:2px}
+.mini .d{font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:2px}
+
+/* callouts */
+.callout{
+  border-radius:12px;padding:15px 18px;margin:16px 0;
+  border:1px solid var(--line);background:var(--panel);
+  border-left:4px solid var(--brand);
+}
+.callout .ct{font-weight:750;font-size:13.5px;margin-bottom:3px;letter-spacing:.01em}
+.callout p:last-child{margin-bottom:0}
+.callout p:first-of-type{margin-top:0}
+.callout.warn{border-left-color:var(--accent);background:var(--accent-soft)}
+.callout.warn .ct{color:var(--accent)}
+.callout.good{border-left-color:var(--green);background:var(--green-soft)}
+.callout.good .ct{color:var(--green)}
+.callout.hot{border-left-color:var(--red);background:var(--red-soft)}
+.callout.hot .ct{color:var(--red)}
+.callout.note{border-left-color:var(--teal);background:var(--teal-soft)}
+.callout.note .ct{color:var(--teal)}
+.callout.gold{border-left-color:var(--gold);background:var(--gold-soft)}
+.callout.gold .ct{color:var(--gold)}
+
+/* tables */
+.table-wrap{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.55}
+th,td{padding:10px 13px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{
+  background:var(--panel-2);font-size:12px;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--muted);font-weight:750;
+  position:sticky;top:0;
+}
+tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:color-mix(in srgb,var(--brand-soft) 45%,transparent)}
+td code{white-space:nowrap}
+.tbl-note{font-size:12px;color:var(--muted);margin:-6px 0 14px}
+
+/* code */
+pre{
+  position:relative;background:var(--code-bg);color:var(--code-ink);
+  border:1px solid var(--code-line);border-radius:12px;
+  padding:16px 18px;overflow-x:auto;font-size:13px;line-height:1.65;
+  margin:12px 0;
+}
+pre code{background:none;border:none;padding:0;color:inherit;white-space:pre;font-size:inherit}
+pre .c{color:#7f93a8}
+pre .k{color:#7dd3fc}
+pre .s{color:#a7f3d0}
+.copy{
+  position:absolute;top:8px;right:8px;border:1px solid #33475c;
+  background:#182434;color:#9fb3c8;border-radius:6px;
+  font:inherit;font-size:11px;padding:3px 8px;cursor:pointer;
+}
+.copy:hover{color:#fff;border-color:#5b7a96}
+
+/* figures */
+.fig{margin:18px 0;padding:14px 16px 10px;background:var(--panel);
+  border:1px solid var(--line);border-radius:14px}
+.fig svg{width:100%;height:auto;display:block}
+.fig figcaption{font-size:12.5px;color:var(--muted);margin-top:8px;text-align:center}
+.svg-label{font:12px "Inter","Noto Sans SC",sans-serif;fill:var(--ink-2)}
+.svg-small{font:10.5px "Inter","Noto Sans SC",sans-serif;fill:var(--muted)}
+.svg-title{font:700 13px "Inter","Noto Sans SC",sans-serif;fill:var(--ink)}
+.svg-mono{font:11px "JetBrains Mono",Consolas,monospace;fill:var(--ink-2)}
+
+/* lists */
+.clean{list-style:none;padding-left:0}
+.clean li{position:relative;padding-left:22px;margin:.45em 0}
+.clean li::before{
+  content:"";position:absolute;left:0;top:.62em;width:7px;height:7px;
+  border-radius:2px;background:var(--brand);opacity:.8;
+}
+.steps{counter-reset:step;list-style:none;padding-left:0}
+.steps>li{
+  counter-increment:step;position:relative;padding-left:42px;margin:12px 0;
+}
+.steps>li::before{
+  content:counter(step);position:absolute;left:0;top:1px;
+  width:27px;height:27px;border-radius:50%;
+  background:var(--brand-soft);color:var(--brand);
+  font-size:12.5px;font-weight:800;display:flex;align-items:center;justify-content:center;
+}
+.pill-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pill{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--panel-2);color:var(--ink-2);border:1px solid var(--line)}
+
+/* QA */
+details.qa{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:0 16px;margin:9px 0;
+}
+details.qa[open]{border-color:var(--brand-2);box-shadow:0 0 0 3px var(--brand-soft)}
+details.qa summary{
+  cursor:pointer;padding:13px 2px;font-weight:650;font-size:14.5px;
+  list-style:none;display:flex;gap:10px;align-items:baseline;
+}
+details.qa summary::-webkit-details-marker{display:none}
+details.qa summary::before{
+  content:"Q";flex:none;width:21px;height:21px;border-radius:6px;
+  background:var(--brand-soft);color:var(--brand);font-size:11px;font-weight:800;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+details.qa summary::after{
+  content:"＋";margin-left:auto;color:var(--muted);font-weight:400;
+  font-size:16px;line-height:1;transition:transform .15s ease;
+}
+details.qa[open] summary::after{content:"−";color:var(--brand)}
+details.qa summary:hover{color:var(--brand)}
+details.qa .a{padding:0 2px 14px 31px;font-size:14px;color:var(--ink-2)}
+details.qa .a p{margin:.35em 0}
+details.qa .a p:first-child{margin-top:0}
+
+/* checklist */
+.check{
+  display:flex;gap:11px;align-items:flex-start;
+  padding:9px 4px;border-bottom:1px dashed var(--line);
+  font-size:14px;cursor:pointer;
+}
+.check:last-child{border-bottom:none}
+.check input{
+  width:18px;height:18px;margin-top:2px;accent-color:var(--brand);flex:none;cursor:pointer;
+}
+.check input:checked + span{color:var(--muted);text-decoration:line-through}
+
+/* misc */
+.kbd{
+  display:inline-block;font:600 11.5px "JetBrains Mono",Consolas,monospace;
+  border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;
+  padding:1px 6px;background:var(--panel-2);color:var(--ink-2);
+}
+.hr{height:1px;background:var(--line);margin:34px 0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.center{text-align:center}
+.to-top{
+  position:fixed;right:24px;bottom:24px;width:42px;height:42px;border-radius:50%;
+  border:1px solid var(--line-2);background:var(--panel);color:var(--ink-2);
+  box-shadow:var(--shadow);cursor:pointer;font-size:17px;display:none;z-index:70;
+}
+.to-top.show{display:block}
+.menu-btn{
+  display:none;position:fixed;left:14px;top:14px;z-index:80;
+  width:42px;height:42px;border-radius:10px;border:1px solid var(--line-2);
+  background:var(--panel);color:var(--ink);font-size:18px;cursor:pointer;
+  box-shadow:var(--shadow);
+}
+.overlay{display:none}
+
+footer{
+  margin-top:54px;padding-top:22px;border-top:1px solid var(--line);
+  font-size:12.5px;color:var(--muted);
+}
+
+/* ============================================================
+   4. Responsive
+   ============================================================ */
+@media(max-width:980px){
+  .main{margin-left:0;padding:70px 18px 80px}
+  .sidebar{transform:translateX(-100%);transition:transform .22s ease;box-shadow:var(--shadow)}
+  body.nav-open .sidebar{transform:none}
+  body.nav-open .overlay{
+    display:block;position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:55;
+  }
+  .menu-btn{display:block}
+  .hero{padding:30px 24px 28px}
+}
+@media(max-width:560px){
+  .hero h1{font-size:30px}
+  .section h2{font-size:24px}
+  h3{font-size:17.5px}
+  .card{padding:17px}
+  .main{padding-left:14px;padding-right:14px}
+}
+
+/* ============================================================
+   5. Print
+   ============================================================ */
+@media print{
+  html,html[data-theme="dark"]{--bg:#fff;--panel:#fff;--panel-2:#f4f6f8;--ink:#000;--ink-2:#222;--muted:#555;--line:#ccc;--line-2:#bbb;--shadow:none;--brand:#1d5f8a;--brand-soft:#eef5fa;--accent:#c2410c;--accent-soft:#fff3ea;--teal:#0f766e;--teal-soft:#eaf7f4;--gold:#8a5a00;--gold-soft:#fdf6e3;--red:#a61b1b;--red-soft:#fdecec;--green:#15703a;--green-soft:#eaf7ee;color-scheme:light}
+  .sidebar,.menu-btn,.to-top,.copy,.progress,.searchbox{display:none!important}
+  .main{margin:0;padding:0}
+  .hero{border:none;padding:0 0 16px;background:none}
+  .section{page-break-inside:auto}
+  h3{page-break-after:avoid}
+  .card,.callout,.fig,table{page-break-inside:avoid}
+  a{color:#000;text-decoration:none}
+  details.qa{display:block}
+  details.qa .a{display:block!important}
+  .table-wrap{overflow:visible}
+  table{font-size:11px}
+  th,td{padding:6px 8px}
+  pre{white-space:pre-wrap;font-size:11px}
+  .grid-2,.grid-3,.grid-4{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<button class="menu-btn" id="menuBtn" aria-label="打开目录">☰</button>
+<div class="overlay" id="overlay"></div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <div class="kicker">EE291F · VLSI Design Flow</div>
+    <div class="brand-title">Innovus 后端实现<br>学习手册</div>
+    <div class="sub">Floorplan → Placement → CTS → Route</div>
+  </div>
+  <div class="searchbox">
+    <input id="navSearch" type="search" placeholder="搜索章节…  （按 / 聚焦）" autocomplete="off">
+  </div>
+  <nav id="nav">
+    <div class="nav-group">
+      <div class="nav-title">开始</div>
+      <ul>
+        <li><a href="#map">学习地图</a></li>
+        <li><a href="#flow">01 · 全局流程</a></li>
+        <li><a href="#files">02 · 设计输入与文件</a></li>
+      </ul>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">四个实验</div>
+      <ul>
+        <li><a href="#lab1">03 · Lab1 Floorplan</a></li>
+        <li><a href="#lab2">04 · Lab2 Placement</a></li>
+        <li><a href="#lab3">05 · Lab3 CTS</a></li>
+        <li><a href="#lab4">06 · Lab4 Route</a></li>
+        <li><a href="#lab5">06.5 · Lab5 ChipFinish</a></li>
+      </ul>
+    </div>
+    <div class="nav-group">
+      <div class="nav-title">融会贯通</div>
+      <ul>
+        <li><a href="#cross">07 · 横贯主题与课堂强调</a></li>
+        <li><a href="#commands">08 · 命令速查</a></li>
+        <li><a href="#qa">09 · 高频问答</a></li>
+        <li><a href="#checklist">10 · 实验检查清单</a></li>
+        <li><a href="#glossary">11 · 术语与数据</a></li>
+      </ul>
+    </div>
+  </nav>
+  <div class="sidebar-foot">
+    <button class="btn" id="themeBtn" title="切换主题">🌙 深色</button>
+    <button class="btn" id="printBtn" title="打印 / 导出 PDF">🖨 打印</button>
+  </div>
+</aside>
+
+<main class="main">
+<div class="wrap">
+
+<!-- ============================================================
+     HERO
+     ============================================================ -->
+<header class="hero" id="map">
+  <div class="eyebrow">Block-Level Physical Implementation</div>
+  <h1>把四次 Lab 串成<em>一条后端流水线</em></h1>
+  <p class="lede">
+    Floorplan 定框架，Placement 摆标准单元，CTS 建时钟树，Route 把线真正连起来。
+    每一步都遵循同一个循环：<strong>给工具约束 → 让工具执行 → 读 log 与 QoR → 决定优化还是回退</strong>。
+    这份手册不只列步骤，更解释"为什么要这样设"和"数字不好时该看哪里"。
+  </p>
+  <div class="chips">
+    <span class="chip brand">55 nm · 6 层金属</span>
+    <span class="chip teal">Innovus Stylus</span>
+    <span class="chip">Block-level</span>
+    <span class="chip">4 份 Lab 讲义</span>
+    <span class="chip">3 次课堂录音</span>
+  </div>
+  <div class="pill-row" style="margin-top:14px">
+    <span class="pill">第一遍 01–06 · 跟着 Lab 走流程</span>
+    <span class="pill">第二遍 07–09 · 建立判断链</span>
+    <span class="pill">考前 10–11 · 清单 + 速查</span>
+  </div>
+  <div class="source-note">
+    <strong>整理来源：</strong>EE291F_Innovus_Lab1_Floorplan、Lab2_Placement、Lab3_CTS、Lab4_Route 四份讲义，
+    以及 VLSI-cts-1 / 2 / 3 三次课堂录音转写。录音为 ASR 文本，口语与识别误差已按上下文校正；
+    具体命令、路径与数值以课程脚本（<code>01_init.tcl</code>–<code>05_route_opt.tcl</code>）和当次运行日志为准。
+    不同 run、不同脚本版本下，latency / skew / density / slack 会波动。
+  </div>
+</header>
+
+<!-- ============================================================
+     01 FLOW
+     ============================================================ -->
+<section class="section" id="flow">
+  <div class="section-head"><span class="num">01</span><h2>先把地图画出来：四步在流程中的位置</h2></div>
+  <p class="lead">后端实现不是四个孤立实验，而是一条不断"继承数据库"的流水线。上一阶段的 db 就是下一阶段的起点； Floorplan 产出的 DEF 还可以跨工具复用。</p>
+
+  <figure class="fig">
+    <svg viewBox="0 0 1180 210" role="img" aria-label="数字后端流程：综合、Floorplan、Placement、CTS、Route、PV">
+      <defs>
+        <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 Z" fill="var(--line-2)"/>
+        </marker>
+      </defs>
+      <text x="20" y="22" class="svg-small">输入：综合网表 + LEF / LIB / SDC / qrcTech / MMMC</text>
+      <g>
+        <rect x="20" y="44" width="196" height="92" rx="13" fill="var(--brand-soft)" stroke="var(--brand)" stroke-opacity=".45"/>
+        <text x="118" y="72" text-anchor="middle" class="svg-title">Floorplan</text>
+        <text x="118" y="93" text-anchor="middle" class="svg-small">定 die/core、macro、pin</text>
+        <text x="118" y="111" text-anchor="middle" class="svg-small">铺电源网络</text>
+        <text x="118" y="129" text-anchor="middle" class="svg-mono">Lab 1 · DEF/db</text>
+
+        <rect x="256" y="44" width="196" height="92" rx="13" fill="var(--teal-soft)" stroke="var(--teal)" stroke-opacity=".45"/>
+        <text x="354" y="72" text-anchor="middle" class="svg-title">Placement</text>
+        <text x="354" y="93" text-anchor="middle" class="svg-small">摆标准单元</text>
+        <text x="354" y="111" text-anchor="middle" class="svg-small">优化 timing / DRV</text>
+        <text x="354" y="129" text-anchor="middle" class="svg-mono">Lab 2 · placed db</text>
+
+        <rect x="492" y="44" width="196" height="92" rx="13" fill="var(--gold-soft)" stroke="var(--gold)" stroke-opacity=".5"/>
+        <text x="590" y="72" text-anchor="middle" class="svg-title">CTS</text>
+        <text x="590" y="93" text-anchor="middle" class="svg-small">建时钟树</text>
+        <text x="590" y="111" text-anchor="middle" class="svg-small">压 skew / latency</text>
+        <text x="590" y="129" text-anchor="middle" class="svg-mono">Lab 3 · post-CTS db</text>
+
+        <rect x="728" y="44" width="196" height="92" rx="13" fill="var(--accent-soft)" stroke="var(--accent)" stroke-opacity=".5"/>
+        <text x="826" y="72" text-anchor="middle" class="svg-title">Route</text>
+        <text x="826" y="93" text-anchor="middle" class="svg-small">global + detail + repair</text>
+        <text x="826" y="111" text-anchor="middle" class="svg-small">真实 RC / ECO</text>
+        <text x="826" y="129" text-anchor="middle" class="svg-mono">Lab 4 · routed db</text>
+
+        <rect x="964" y="44" width="196" height="92" rx="13" fill="var(--panel-2)" stroke="var(--line-2)"/>
+        <text x="1062" y="72" text-anchor="middle" class="svg-title">PV / Signoff</text>
+        <text x="1062" y="93" text-anchor="middle" class="svg-small">Calibre DRC / LVS</text>
+        <text x="1062" y="111" text-anchor="middle" class="svg-small">PT timing / 功耗</text>
+        <text x="1062" y="129" text-anchor="middle" class="svg-mono">后续课程</text>
+
+        <line x1="216" y1="90" x2="252" y2="90" stroke="var(--line-2)" stroke-width="2" marker-end="url(#ar)"/>
+        <line x1="452" y1="90" x2="488" y2="90" stroke="var(--line-2)" stroke-width="2" marker-end="url(#ar)"/>
+        <line x1="688" y1="90" x2="724" y2="90" stroke="var(--line-2)" stroke-width="2" marker-end="url(#ar)"/>
+        <line x1="924" y1="90" x2="960" y2="90" stroke="var(--line-2)" stroke-width="2" marker-end="url(#ar)"/>
+      </g>
+      <text x="20" y="178" class="svg-small">每一步的产物：数据库（db）+ 报告（rpt/log）+ 可复用的 DEF；下一步先 <tspan class="svg-mono">read_db</tspan> 继承上一步。</text>
+    </svg>
+    <figcaption>四步实验与最终 signoff 的关系。Lab5 ChipFinish 是 Route 与 PV 之间的收尾阶段，导出 GDS/SPEF/netlist 等交付物。</figcaption>
+  </figure>
+
+  <h3>每个阶段都在回答一个问题</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>阶段</th><th>核心问题</th><th>主要动作</th><th>阶段产物</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Floorplan</strong></td><td>芯片多大？macro 和 pin 放哪？电源怎么铺？</td><td>die/core、SRAM、pin、halo、tap cell、PG grid</td><td>floorplan db、DEF、DRC clean</td></tr>
+        <tr><td><strong>Placement</strong></td><td>标准单元摆在哪，才能既满足时序又好布线？</td><td>DRV/fanout/uncertainty、place_opt、tie cell</td><td>placed db、WNS/TNS、density/overflow</td></tr>
+        <tr><td><strong>CTS</strong></td><td>时钟如何低偏差、低延迟地送到每个 DFF？</td><td>NDR、clock inverter、target skew、clock_opt</td><td>clock tree、latency/skew、post-CTS db</td></tr>
+        <tr><td><strong>Route</strong></td><td>每条信号线如何真正连起来且不违例？</td><td>global/detail route、search &amp; repair、post-route opt、ECO</td><td>routed db、DRC clean、timing clean</td></tr>
+        <tr><td><strong>ChipFinish</strong></td><td>交付 GDS 前还有哪些收尾工作？</td><td>filler、PG 重连、DRC/connectivity 终检、GDS/SPEF/netlist 导出</td><td><code>outputs/</code>（.gds、.spef、.v、.def）</td></tr>
+        <tr><td><strong>PV / Signoff</strong></td><td>这个版图能不能制造？</td><td>Calibre DRC/LVS、PT STA、功耗/IR</td><td>签核报告、GDS</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>统一套路：五步循环</h3>
+  <ol class="steps">
+    <li><strong>读入上一阶段数据库。</strong> 例如 CTS 开始先 <code>read_db</code> 恢复 placement 结果；Floorplan 重跑则 <code>read_def</code> 跳过重复摆放。</li>
+    <li><strong>设置约束与属性。</strong> SDC 管时序目标，<code>set_db</code> 管工具行为，MMMC 管多模式多 corner 的分析视图。</li>
+    <li><strong>执行核心命令。</strong> <code>place_opt_design</code>、<code>clock_opt_design</code>、<code>route_design</code>…… 前面所有设置都是为了这一条命令。</li>
+    <li><strong>读 log 与 QoR。</strong> 看 WNS/TNS、density、overflow、DRV、latency/skew、hotspot，而不是只看"跑完了"。</li>
+    <li><strong>优化或回退，保存 db。</strong> 能在本阶段修的用 ECO；修不动或资源不够，就回到上一阶段改策略。</li>
+  </ol>
+
+  <div class="callout warn">
+    <div class="ct">工程心态：PR 很少一把跑通</div>
+    <p>课堂反复强调：第一版设置先跑一轮，读结果，再改脚本跑第二轮。不要"一分钟跑完啥也不管"，等到 route 结束发现几万个错误，工具修不掉、也退不回去，反而浪费更多时间。真正的工作量在<strong>读报告、判断根因、调整策略</strong>。</p>
+  </div>
+
+  <h3>实验脚本与 Makefile 目标</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>脚本</th><th>阶段</th><th>常用 make 目标</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>scripts/01_init.tcl</code></td><td>Import design</td><td><code>make init_design</code></td><td>读网表、LEF、MMMC，建立初始 db</td></tr>
+        <tr><td><code>scripts/02_floorplan_pg.tcl</code></td><td>Floorplan + PG</td><td><code>make floorplan</code></td><td>首次需在 GUI 手动摆 SRAM，之后可读 DEF</td></tr>
+        <tr><td><code>scripts/03_place.tcl</code></td><td>Placement</td><td><code>make place_opt</code></td><td>place_opt_design + tie cell</td></tr>
+        <tr><td><code>scripts/04_cts.tcl</code></td><td>CTS + post-CTS</td><td><code>make cts</code></td><td>clock tree + post-CTS 优化</td></tr>
+        <tr><td><code>scripts/05_route_opt.tcl</code></td><td>Route + post-route</td><td><code>make route_opt</code></td><td>绕线、时序修复、DRC 清理</td></tr>
+        <tr><td><code>scripts/06_chipfinish.tcl</code></td><td>ChipFinish</td><td><code>make chipfinish</code></td><td>filler / 终检 / GDS+SPEF 导出</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">命令示例：<code>innovus -stylus -log ./logs/03_place -files ./scripts/03_place.tcl -cpus 16</code>。第一次建议逐条执行并看每一步 log；熟悉后再一键跑完。</p>
+
+  <h3>贯穿全流程的五个判断</h3>
+  <div class="grid-2">
+    <div class="mini"><div class="k">01 约束</div><div class="v">是否合理？</div><div class="d">过紧浪费 runtime、逼工具做无意义的优化；过松则会掩盖真实问题，到 signoff 才爆。</div></div>
+    <div class="mini"><div class="k">02 QoR</div><div class="v">是否可接受？</div><div class="d">WNS/TNS、density、overflow、DRV、latency/skew 要一起看，不能只看单个数字。</div></div>
+    <div class="mini"><div class="k">03 可修性</div><div class="v">后续能修吗？</div><div class="d">几十 ps 的 violation 通常后续能收；几百 ps 或几万条，必须现在找根因。</div></div>
+    <div class="mini"><div class="k">04 资源</div><div class="v">布线资源够吗？</div><div class="d">density 高、overflow 非零、hotspot 多，说明后面 route 有风险，要提前在 placement 处理。</div></div>
+    <div class="mini"><div class="k">05 回退</div><div class="v">要不要回上一阶段？</div><div class="d">局部拥塞 → 回 placement 加 partial blockage / 分散单元；macro 位置不合理 → 回 floorplan。</div></div>
+    <div class="mini"><div class="k">06 决策</div><div class="v">工具修还是人修？</div><div class="d">工具用 opt_design 批量修；人用 ECO 精确修，重点是理解"为什么修得动"。</div></div>
+  </div>
+</section>
+
+<!-- ============================================================
+     02 FILES
+     ============================================================ -->
+<section class="section" id="files">
+  <div class="section-head"><span class="num">02</span><h2>设计输入：每个文件到底在告诉工具什么</h2></div>
+  <p class="lead">Innovus 不是"读一个网表就能跑"。它需要物理视图、时序视图、约束、寄生参数工艺文件和多模式多 corner 视图。理解这些文件的分工，才能看懂导入界面和后续报错。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>文件</th><th>角色</th><th>关键内容</th><th>典型后缀 / 形式</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Netlist</strong></td><td>门级连接关系</td><td>instance、net、标准单元/SRAM 例化</td><td><code>.v</code></td></tr>
+        <tr><td><strong>Tech LEF</strong></td><td>工艺物理规则</td><td>金属层数、线宽/间距、via 定义、routing track</td><td><code>.lef</code>（文本）</td></tr>
+        <tr><td><strong>Cell / Macro LEF</strong></td><td>单元物理抽象</td><td>尺寸、pin 位置与所在层、内部 blockage</td><td><code>.lef</code>（文本）</td></tr>
+        <tr><td><strong>LIB / .db</strong></td><td>时序与功耗视图</td><td>PVT 下的 delay、transition、setup/hold、leakage/internal power</td><td><code>.lib</code>（文本）→ <code>.db</code>（二进制）</td></tr>
+        <tr><td><strong>SDC</strong></td><td>设计意图与约束</td><td>clock、input/output delay、max transition/fanout、面积/功耗</td><td><code>.sdc</code>（Tcl）</td></tr>
+        <tr><td><strong>qrcTech</strong></td><td>寄生 RC 工艺</td><td>金属层/via 的 R、C 模型；layer map</td><td>PDK 提供</td></tr>
+        <tr><td><strong>MMMC view</strong></td><td>多模式多 corner</td><td>mode × corner 的组合与分析视图</td><td><code>mmmc.tcl</code></td></tr>
+        <tr><td><strong>DEF</strong></td><td>物理交换格式</td><td>die/core 尺寸、macro/pin 坐标、row 等</td><td><code>.def</code>（跨工具）</td></tr>
+        <tr><td><strong>GDS / CDL</strong></td><td>最终版图 / 电路</td><td>用于 DRC/LVS 与交付</td><td><code>.gds</code> / <code>.cdl</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout note">
+    <div class="ct">一句话记住分工</div>
+    <p><strong>LEF</strong> 管"长什么样、能放哪、pin 在哪"；<strong>LIB</strong> 管"多快、多耗电"；<strong>SDC</strong> 管"必须达到什么"；<strong>qrcTech</strong> 管"线有多少 R/C"；<strong>MMMC</strong> 管"在哪些 mode/corner 下检查"。</p>
+  </div>
+
+  <h3>LEF：物理抽象，不是完整版图</h3>
+  <p>LEF（Library Exchange Format）是组件的<strong>物理抽象视图</strong>，只保留 P&amp;R 需要的物理信息，隐藏晶体管级细节，以提高 EDA 工具效率。它分为两类：</p>
+  <div class="grid-2">
+    <div class="card">
+      <h4 style="margin-top:0">Tech LEF</h4>
+      <p class="small">定义工艺信息：金属层数量、每层线宽/间距、via 定义、routing track 等。工具靠它知道"这一层能怎么走线"。</p>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">Cell / Macro LEF</h4>
+      <p class="small">描述每个单元的物理参数：</p>
+      <ul class="clean small">
+        <li><strong>Cell dimension：</strong>宽、高</li>
+        <li><strong>Pin location：</strong>每个 I/O 端口所在金属层与精确坐标</li>
+        <li><strong>Blockage：</strong>单元内部禁止布线的区域</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>LIB：单元的"性能参数表"</h3>
+  <p>如果 LEF 是单元的物理规格书，LIB 就是它的性能 datasheet。LIB 是文本格式，描述特定 <strong>PVT（Process-Voltage-Temperature）</strong> 下的：</p>
+  <ul class="clean">
+    <li><strong>时序：</strong>cell delay、transition time、setup/hold time 等。</li>
+    <li><strong>功耗：</strong>leakage power、internal power。</li>
+  </ul>
+  <p>这些参数通常以 <strong>LUT（Look-Up Table）</strong> 存储。STA 时，工具根据输入信号的 transition 和输出端负载电容，通过查表与插值计算准确 delay。实际工程中常把 LIB 转成二进制 <code>.db</code>，提高读取效率。</p>
+
+  <h3>SDC：把设计意图写成 Tcl 约束</h3>
+  <p>SDC 由 Synopsys 提出、基于 Tcl 语法，已成为事实标准。它主要包含四类约束：</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>类别</th><th>作用</th><th>典型命令</th></tr></thead>
+      <tbody>
+        <tr><td>时序约束</td><td>定义时钟、latency、I/O 时序</td><td><code>create_clock</code>、<code>set_clock_latency</code>、<code>set_input_delay</code>、<code>set_output_delay</code></td></tr>
+        <tr><td>设计规则约束</td><td>限制电学负载与翻转</td><td><code>set_max_transition</code>、<code>set_max_fanout</code>、<code>set_max_capacitance</code></td></tr>
+        <tr><td>面积 / 功耗约束</td><td>给设计设定粗略上限</td><td>面积、功耗相关约束</td></tr>
+        <tr><td>接口约束</td><td>定义芯片与外部器件的时序关系</td><td>input/output delay、驱动/负载</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>qrcTech、MMMC 与 DEF</h3>
+  <ul class="clean">
+    <li><strong>qrcTech：</strong>Cadence 工具使用的工艺技术文件，精确表征制造工艺的寄生电阻/电容，是 PDK 的一部分。它定义不同金属层与 via 之间的 R/C 模型；用字符串（如 <code>MET1</code>、<code>VIA1</code>）表示层，需要 <code>qrclayermap</code> 映射到 Innovus 或 GDS 的层名。</li>
+    <li><strong>MMMC：</strong>Multi-Mode Multi-Corner，多个工作模式与多个工艺 corner 的组合。工艺越先进，signoff 需要覆盖的 corner 越多，所有验证都要在 MMMC 环境下进行。</li>
+    <li><strong>DEF：</strong>记录 floorplan 尺寸、SRAM 和 pin 的摆放坐标。格式跨 EDA 工具兼容，可导入后续 ICC2 实验；重跑 flow 时可 <code>read_def</code> 跳过重复 floorplan。</li>
+  </ul>
+</section>
+
+<!-- ============================================================
+     03 LAB1
+     ============================================================ -->
+<section class="section" id="lab1">
+  <div class="section-head"><span class="num">03</span><h2>Lab1 · Floorplan：把芯片的"地基"定下来</h2></div>
+  <p class="lead">
+    Floorplan 决定 die/core 尺寸、macro 与 pin 的位置、电源网络骨架。框架一旦定错，后面 placement 再努力也救不回来。
+    本实验的目标是熟悉 Innovus 基本操作：启动 GUI、创建 block、摆放 SRAM 与 pin、构建电源网络。
+  </p>
+
+  <h3>实验对象与目标 <span class="tag lab1">Lab 1</span></h3>
+  <div class="grid-4">
+    <div class="mini"><div class="k">Design</div><div class="v">example1Sram</div><div class="d">小规模 block-level 设计</div></div>
+    <div class="mini"><div class="k">Instances</div><div class="v">≈426</div><div class="d">标准单元 + 1 个 SRAM</div></div>
+    <div class="mini"><div class="k">I/O</div><div class="v">36</div><div class="d">输入/输出端口</div></div>
+    <div class="mini"><div class="k">Nets</div><div class="v">607</div><div class="d">源时钟 <code>Int_clk</code></div></div>
+  </div>
+  <p class="small muted" style="margin-top:10px">工艺：55 nm，6 层金属布线。学习目标：启动 Stylus GUI、创建 block、常用 GUI 操作、放置 SRAM 与 pin、构建电源网络。</p>
+
+  <h3>3.1 导入设计：先让工具"认识"这个设计</h3>
+  <p>导入（Import Design）就是把综合后的门级网表读进 Innovus。GUI 和命令行两种方式都可以，但<strong>命令行方式更推荐</strong>，因为可复现、可脚本化。</p>
+
+  <h4>GUI 需要填的输入</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>输入项</th><th>本实验路径 / 值</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td>Input netlist</td><td><code>/mnt/nfs_share/EE291F/input/example1Sram_netlist.v</code></td><td>门级连接关系</td></tr>
+        <tr><td>Tech LEF</td><td><code>/mnt/nfs_share/EE291F/tech/HL055P_7M6X1T4_RDL.lef</code></td><td>金属层、线宽/间距、via</td></tr>
+        <tr><td>Std cell LEF（PR / PL）</td><td><code>.../M31GPSC900HL055PR.lef</code><br><code>.../M31GPSC900HL055PL.lef</code></td><td>标准单元物理视图</td></tr>
+        <tr><td>SRAM LEF</td><td><code>.../mem55lpw128d16sp.lef</code></td><td>SRAM macro 的尺寸、pin、blockage</td></tr>
+        <tr><td>MMMC</td><td><code>./scripts/mmmc.tcl</code></td><td>多模式多 corner 分析视图</td></tr>
+        <tr><td>Power / Ground net</td><td>按设计指定（VDD / VSS）</td><td>电源/地网络名</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">开头两条 <code>cp</code> 命令用于从 NFS 获取最新的 MMMC 与 Makefile：<code>cp -rf /mnt/nfs_share/EE291F/update/scripts /home/centos/EE291F/innovus/</code>、<code>cp -f .../update/Makefile .../innovus/</code>。</p>
+
+  <p>导入完成后切到 <strong>Floorplan view</strong>，应能看到一个 SRAM 模块，以及一堆标准单元堆在左下角——这说明网表已经读入，但还没有摆放。</p>
+
+  <h3>3.2 GUI 基础操作：先把"眼睛"和"手"练熟</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>操作</th><th>快捷键 / 位置</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>全局适配显示</td><td><span class="kbd">F</span></td><td>Fit，把整个设计缩放到窗口</td></tr>
+        <tr><td>放大 / 缩小</td><td><span class="kbd">z</span> / <span class="kbd">Shift</span>+<span class="kbd">z</span></td><td>也可右键菜单缩放</td></tr>
+        <tr><td>标尺</td><td><span class="kbd">k</span></td><td>量距离；下拉菜单可选吸附方式</td></tr>
+        <tr><td>清除所有标尺</td><td><span class="kbd">Shift</span>+<span class="kbd">k</span></td><td>—</td></tr>
+        <tr><td>移动对象</td><td><span class="kbd">Shift</span>+<span class="kbd">r</span></td><td>选中 SRAM 后移动</td></tr>
+        <tr><td>压暗周围</td><td><span class="kbd">F12</span></td><td>按一次变暗，再按更暗，第三次恢复；修 DRC 时常用</td></tr>
+        <tr><td>视图切换</td><td>右上角</td><td>Floorplan / Amoeba / Physical</td></tr>
+        <tr><td>颜色与可选性</td><td>All Colors 面板</td><td><strong>V</strong> = 可见性，<strong>S</strong> = 可选性</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid-3">
+    <div class="card">
+      <h4 style="margin-top:0">Floorplan view</h4>
+      <p class="small">看每个逻辑模块的形状与交互连接，按模块做 partition。做 floorplan 时主要用这个视图。</p>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">Amoeba view</h4>
+      <p class="small">显示每个模块的边界，快速看整体分布。</p>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">Physical view</h4>
+      <p class="small">清晰显示 block、标准单元、net、blockage 等真实物理对象。Floorplan 完成后切到这里做后续。</p>
+    </div>
+  </div>
+
+  <p>在 <strong>All Colors</strong> 面板里确认 <strong>Pin Shapes</strong> 可见，否则看不到单元/SRAM 的 pin 形状。取消某个对象的 <strong>V</strong>（例如 Terminals），就能隐藏全部 IO terminal。</p>
+
+  <h4>Placement blockage：三种"禁放区"</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>类型</th><th>工具能放什么</th><th>典型用途</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Hard</strong></td><td>任何标准单元都不能放</td><td>必须完全留空的区域</td></tr>
+        <tr><td><strong>Soft</strong></td><td>优化时只允许放 buffer / inverter</td><td>保留通道，但允许修时序的缓冲器</td></tr>
+        <tr><td><strong>Partial</strong></td><td>任何单元都能放，但密度受用户设定比例限制</td><td>控制局部密度、缓解拥塞</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><strong>Routing blockage</strong> 则是禁止指定金属层、指定类型的线穿过某区域。典型例子：模拟 IP 对噪声敏感，可用覆盖所有金属层的 signal routing blockage，禁止数字信号线从 IP 上方经过。</p>
+
+  <p><strong>Design Browser</strong>（Tools → Design Browser）显示整个网表的逻辑层次，点 <code>+</code> 展开。选中 instance/module 时，layout 窗口会同步高亮，便于把逻辑和物理位置对应起来。</p>
+
+  <h4>SITE 与 ROW：标准单元为什么能"站成一排"</h4>
+  <ul class="clean">
+    <li><strong>SITE：</strong>LEF 中定义的最小放置单元（宽度、高度）。标准单元的宽度通常是 site 宽度的整数倍。</li>
+    <li><strong>ROW：</strong>core 区域内按标准单元行高创建的水平放置行。单元必须吸附到 row 上，row 高通常等于标准单元高度。</li>
+    <li><strong>合法性检查：</strong>placement 后要检查单元是否重叠、是否都在 row 上、是否在 core 内。</li>
+  </ul>
+
+  <h3>3.3 Floorplan：die/core、SRAM、pin、halo</h3>
+  <figure class="fig">
+    <svg viewBox="0 0 780 440" role="img" aria-label="Floorplan 示意：die、core、SRAM、左右 pin">
+      <rect x="30" y="34" width="720" height="366" rx="4" fill="var(--panel-2)" stroke="var(--brand)" stroke-width="1.5"/>
+      <rect x="60" y="52" width="660" height="330" rx="3" fill="var(--brand-soft)" stroke="var(--brand)" stroke-dasharray="6 4"/>
+      <rect x="74" y="292" width="132" height="76" rx="3" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
+      <text x="140" y="326" text-anchor="middle" class="svg-title">SRAM</text>
+      <text x="140" y="345" text-anchor="middle" class="svg-small">fixed + halo</text>
+      <g fill="var(--teal)">
+        <rect x="34" y="100" width="10" height="18"/><rect x="34" y="130" width="10" height="18"/>
+        <rect x="34" y="160" width="10" height="18"/><rect x="34" y="190" width="10" height="18"/>
+        <rect x="34" y="220" width="10" height="18"/><rect x="736" y="110" width="10" height="18"/>
+        <rect x="736" y="140" width="10" height="18"/><rect x="736" y="170" width="10" height="18"/>
+        <rect x="736" y="200" width="10" height="18"/><rect x="736" y="230" width="10" height="18"/>
+      </g>
+      <text x="24" y="86" class="svg-small">input pins (M3)</text>
+      <text x="700" y="86" class="svg-small">output pins</text>
+      <text x="390" y="26" text-anchor="middle" class="svg-title">die 125.84 µm × 95 µm</text>
+      <text x="390" y="240" text-anchor="middle" class="svg-small">core area：标准单元可放置区</text>
+      <line x1="60" y1="398" x2="74" y2="398" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="112" y="414" class="svg-small">core2die ≈ 3.64 µm（左右）/ 3.6 µm（上下）</text>
+    </svg>
+    <figcaption>本实验的 floorplan 关系：die 内缩出 core；SRAM 放左下并固定；输入 pin 在左、输出 pin 在右，均用 M3。</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>定义 die/core。</strong>创建 125.84 µm × 95 µm 的矩形 die；左右各内缩 3.64 µm、上下各内缩 3.6 µm，得到 core。两者之间的间距叫 <strong>core2die space</strong>，为顶层集成预留，具体值由设计需求、工艺节点和封装共同决定。</li>
+    <li><strong>检查利用率。</strong>切到 Floorplan view 看当前 utilization，判断 core 是否过大或过小。</li>
+    <li><strong>摆 SRAM。</strong><span class="kbd">Shift</span>+<span class="kbd">r</span> 移动 SRAM 到 core 内；打开 <strong>Floorplan → Floorplan Toolbox</strong>，勾选 <strong>To Core</strong>，点左箭头和下箭头，让它贴住 core 的左边界和下边界。</li>
+    <li><strong>翻转 SRAM。</strong>打开 pin shapes 后可见 SRAM 的 pin 在底边。为了让 pin 朝向 core 内的标准单元，选中 SRAM，在 toolbox 里沿 <strong>X 轴 flip</strong>，使 pin 朝上。</li>
+    <li><strong>固定 SRAM。</strong>摆好后 fix 位置，防止工具在后续优化中移动它。</li>
+    <li><strong>摆 pin。</strong>本实验把所有 input pin 放左侧、用 <strong>Metal 3</strong>；output pin 放右侧。GUI 里按 side/layer/位置设置，确认后自动排布。</li>
+    <li><strong>固定 pin。</strong>无论 GUI 还是命令行，摆完都要 fix，锁住位置。</li>
+    <li><strong>加 halo。</strong>SRAM 周围留空白缓冲区，防止标准单元贴太近，保护 macro 并避免后续 Calibre DRC。本实验四边 margin 为 <strong>left 3 / bottom 0 / right 3 / top 5</strong>。</li>
+    <li><strong>导出 DEF。</strong>记录 floorplan 尺寸、SRAM 与 pin 坐标。网表不变时，重跑可直接 <code>read_def</code> 跳过这些重复步骤；DEF 还可跨工具导入 ICC2。</li>
+  </ol>
+
+  <div class="callout gold">
+    <div class="ct">Halo 与 placement blockage 的区别</div>
+    <p>两者都限制摆放，但 <strong>halo 会跟着 macro 一起移动</strong>，是 macro 自带的保护圈；placement blockage 是固定在某个区域的禁放区，不会随 macro 移动。halo 的主要目的是保护 macro、避免 DRC，而不是全局控制密度。</p>
+  </div>
+
+  <h4>Don’t-use cells：先"留起来"，别让工具乱用</h4>
+  <p>项目里预定义了一些 <strong>don’t use</strong> 单元。它们要么是特殊用途、只在特定阶段使用（例如 clock cell），要么是尺寸过大、容易引起 EM（电迁移）问题的单元。Floorplan/placement 阶段要把这份约束读进去，避免工具在优化时误用。</p>
+
+  <h4>Tap cell：给衬底和阱"接地/接电源"</h4>
+  <p>Tap cell 可以理解成芯片内部的"接地桩/电源桩"，为晶体管所在的衬底和阱提供稳定电位，最终连到 VDD 或 VSS。在 0.18 µm、0.13 µm 等旧节点，标准单元内部或边界通常自带 tap；先进节点为了 PPA 把标准单元做得极简，只保留核心逻辑晶体管，tap 结构被单独拆出来。</p>
+  <p>因此 tap cell 需要在设计后期<strong>像棋盘一样规则插入</strong>，并满足 foundry 规定的最大间距（例如"每个晶体管必须在最近 tap cell 的 XX µm 内"），做到全覆盖、无遗漏。</p>
+
+  <h3>3.4 电源网络：从 M6 一路铺到 M1</h3>
+  <p>先告诉工具：标准单元和 macro 上的电源/地 pin 叫什么、要连到哪条 PG net。然后按"高层先走、低层后接"的顺序铺网格。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>层</th><th>方向</th><th>宽度</th><th>作用与注意事项</th></tr></thead>
+      <tbody>
+        <tr><td><strong>M6</strong></td><td>垂直</td><td>6 µm</td><td>主电源干线，本实验生成 8 条 VDD/VSS 条纹</td></tr>
+        <tr><td><strong>M5</strong></td><td>水平</td><td>6 µm</td><td>与 M6 交叉，自动连接，形成网格</td></tr>
+        <tr><td><strong>M4</strong></td><td>垂直</td><td>1 µm</td><td>局部条纹；用 <code>-area</code> 限制，避免铺到 SRAM 上方</td></tr>
+        <tr><td><strong>M1</strong></td><td>水平 rail</td><td>标准单元 rail</td><td>用 special route 生成，并自动接到 M4</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure class="fig">
+    <svg viewBox="0 0 920 250" role="img" aria-label="电源网络分层：M6 垂直、M5 水平、M4 垂直、M1 rail">
+      <defs>
+        <marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 Z" fill="var(--line-2)"/>
+        </marker>
+      </defs>
+      <g>
+        <rect x="20" y="34" width="200" height="170" rx="8" fill="var(--panel-2)" stroke="var(--line-2)"/>
+        <text x="120" y="24" text-anchor="middle" class="svg-title">M6 · 垂直 · 6 µm</text>
+        <g stroke="var(--brand)" stroke-width="6">
+          <line x1="55" y1="50" x2="55" y2="188"/><line x1="95" y1="50" x2="95" y2="188"/>
+          <line x1="135" y1="50" x2="135" y2="188"/><line x1="175" y1="50" x2="175" y2="188"/>
+        </g>
+        <text x="120" y="222" text-anchor="middle" class="svg-small">主干线 / 8 条 PG stripes</text>
+      </g>
+      <g>
+        <rect x="245" y="34" width="200" height="170" rx="8" fill="var(--panel-2)" stroke="var(--line-2)"/>
+        <text x="345" y="24" text-anchor="middle" class="svg-title">M5 · 水平 · 6 µm</text>
+        <g stroke="var(--teal)" stroke-width="6">
+          <line x1="260" y1="70" x2="430" y2="70"/><line x1="260" y1="110" x2="430" y2="110"/>
+          <line x1="260" y1="150" x2="430" y2="150"/><line x1="260" y1="185" x2="430" y2="185"/>
+        </g>
+        <text x="345" y="222" text-anchor="middle" class="svg-small">与 M6 自动连接</text>
+      </g>
+      <g>
+        <rect x="470" y="34" width="200" height="170" rx="8" fill="var(--panel-2)" stroke="var(--line-2)"/>
+        <text x="570" y="24" text-anchor="middle" class="svg-title">M4 · 垂直 · 1 µm</text>
+        <g stroke="var(--gold)" stroke-width="3">
+          <line x1="500" y1="50" x2="500" y2="188"/><line x1="540" y1="50" x2="540" y2="188"/>
+          <line x1="580" y1="50" x2="580" y2="188"/><line x1="620" y1="50" x2="620" y2="188"/>
+          <line x1="655" y1="50" x2="655" y2="188"/>
+        </g>
+        <text x="570" y="222" text-anchor="middle" class="svg-small">避开 SRAM（-area）</text>
+      </g>
+      <g>
+        <rect x="695" y="34" width="200" height="170" rx="8" fill="var(--panel-2)" stroke="var(--line-2)"/>
+        <text x="795" y="24" text-anchor="middle" class="svg-title">M1 · 水平 rail</text>
+        <g stroke="var(--accent)" stroke-width="3">
+          <line x1="710" y1="62" x2="880" y2="62"/><line x1="710" y1="88" x2="880" y2="88"/>
+          <line x1="710" y1="114" x2="880" y2="114"/><line x1="710" y1="140" x2="880" y2="140"/>
+          <line x1="710" y1="166" x2="880" y2="166"/>
+        </g>
+        <text x="795" y="222" text-anchor="middle" class="svg-small">special route 接标准单元</text>
+      </g>
+      <path d="M222 120 L241 120" stroke="var(--line-2)" stroke-width="2" marker-end="url(#ar2)"/>
+      <path d="M447 120 L466 120" stroke="var(--line-2)" stroke-width="2" marker-end="url(#ar2)"/>
+      <path d="M672 120 L691 120" stroke="var(--line-2)" stroke-width="2" marker-end="url(#ar2)"/>
+    </svg>
+    <figcaption>本实验 PG 规划：高层 M6 垂直主干线 → M5 水平 → M4 垂直局部条纹 → M1 标准单元 rail。顺序反过来会导致低层被占满、无法向上连接。</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>建 M6 垂直条纹。</strong>宽度 6 µm，生成 8 条 VDD/VSS 条纹。创建时限制工具只允许 <strong>M1–M4 之间自动打 via</strong>，不要从 M1 直连到 M6。原因：若在某一处把 M1 直接连到 M6，该点所有金属层都被占用，会造成局部布线拥塞，后续信号线很难绕。</li>
+    <li><strong>建 M5 水平条纹。</strong>宽度 6 µm，允许工具自动连到已有的 M6 条纹。</li>
+    <li><strong>建 M4 垂直条纹。</strong>宽度 1 µm，自动连到 M5。用 <code>-area</code> 限制 M4 不要铺到 SRAM 上方，否则会与 SRAM 内部结构/blockage 冲突，触发 DRC。</li>
+    <li><strong>Special route。</strong>生成标准单元的 M1 power rail，并自动接到 M4；同时把 SRAM 的 M4 PG pin 接到 SRAM 上方的 M5 PG 条纹。</li>
+    <li><strong>DRC 检查。</strong>先清掉电源布线过程中产生的临时 marker，再跑 <code>check_drc</code>。</li>
+  </ol>
+
+  <div class="callout hot">
+    <div class="ct">本实验真实踩到的 DRC：2 个 M4 short</div>
+    <p>第一次 <code>check_drc</code> 报告 M4 上两处短路。根因是工具在把 SRAM 的 PG pin 连到 M5 时打了 via，但处理不当，与 SRAM macro 内部的 M4 routing blockage 短路。处理方式：删掉这两段 M4 金属，再跑一次 <code>check_drc</code>，结果为零。Floorplan 阶段至此完成，保存 db。</p>
+  </div>
+
+  <h3>3.5 本阶段交付物</h3>
+  <ul class="clean">
+    <li><strong>floorplan db：</strong>die/core、SRAM、pin、halo、tap cell、PG 全部就位。</li>
+    <li><strong>DEF：</strong>记录 floorplan 几何信息，便于重跑和跨工具复用。</li>
+    <li><strong>DRC clean：</strong><code>check_drc</code> 为 0，才能进入 placement。</li>
+  </ul>
+</section>
+
+<!-- ============================================================
+     04 LAB2
+     ============================================================ -->
+<section class="section" id="lab2">
+  <div class="section-head"><span class="num">04</span><h2>Lab2 · Placement：把标准单元摆得"既合法又好收敛"</h2></div>
+  <p class="lead">
+    Floorplan 已经把框架、macro、pin、电源轨道定好；Placement 让工具把剩下的标准单元按约束摆进 core。
+    这个阶段<strong>还不考虑真实时钟树</strong>，clock 仍按理想时钟处理，所以重点是：DRV、fanout、uncertainty、拥塞和初步时序。
+  </p>
+
+  <h3>4.1 Placement 到底在做什么</h3>
+  <div class="grid-2">
+    <div class="card">
+      <h4 style="margin-top:0">输入</h4>
+      <p class="small">Floorplan db（含 fixed macro/pin/PG）、网表、LIB、SDC、MMMC、don’t-use 约束。</p>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">输出</h4>
+      <p class="small">合法的标准单元位置、初步优化后的时序/DRV、density/overflow/hotspot 报告。</p>
+    </div>
+  </div>
+  <p>Placement 要在"时序、可布线性、面积/密度"之间折中。工具会先做全局摆放，再做局部优化（sizing、buffer、VT swap 等），但不会动 clock tree——clock 仍是理想的，留到 CTS 再真正建树。</p>
+
+  <h3>4.2 三个前置概念：DRV、fanout、uncertainty</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>概念</th><th>含义</th><th>为什么重要</th></tr></thead>
+      <tbody>
+        <tr><td><strong>DRV</strong><br><span class="small muted">Design Rule Violation</span></td><td>物理实现/时序分析中的电学或物理违例：transition time、capacitance、fanout、wire length 等，<strong>不是制造 DRC</strong>（metal spacing/width）。</td><td>本质是 driver 驱动能力不足以带动负载；不修会在后续放大成 setup/hold 问题。</td></tr>
+        <tr><td><strong>Fanout</strong></td><td>一个标准单元输出端连接的下游输入 pin 数。</td><td>fanout 过大超过驱动能力，transition 变差，cell delay 增大，时序恶化。</td></tr>
+        <tr><td><strong>Uncertainty</strong><br><span class="small muted">clock uncertainty</span></td><td>SDC 中最关键的参数之一，是对时钟边沿到达时间变化的容忍余量/悲观 guardband。</td><td>需要在不同实现阶段动态调整：前期信息少，留大；后期信息多，逐步收紧。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>4.3 关键设置：先告诉工具"按什么策略摆"</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>设置</th><th>本实验值</th><th>作用 / 什么时候改</th></tr></thead>
+      <tbody>
+        <tr><td><code>design_process_node</code></td><td><code>55</code></td><td>告诉工具工艺节点，影响内部估算与优化策略。</td></tr>
+        <tr><td><code>design_flow_effort</code></td><td><code>standard</code></td><td>流程优化力度。设计宽松可用 express 省 runtime；难收敛可用 extreme 换 QoR。</td></tr>
+        <tr><td><code>design_cong_effort</code></td><td><code>medium</code>（拥塞时 <code>high</code>）</td><td>拥塞控制力度。high 会更激进地做 cell padding，输入/输出多的单元会被 padding。</td></tr>
+        <tr><td><code>design_power_effort</code></td><td><code>none</code></td><td>本实验不把功耗优化作为重点。</td></tr>
+        <tr><td><code>design_early_clock_flow</code></td><td><code>false</code></td><td>暂不启用 early clock flow，clock 仍按理想处理。</td></tr>
+        <tr><td><code>opt_max_length</code></td><td><code>200</code></td><td>限制长线长度，避免过长的 net 影响时序/布线。</td></tr>
+        <tr><td><code>opt_skew</code></td><td><code>timing</code></td><td>允许工具在优化时考虑 useful skew（见 4.4）。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">设置方式：可在 <strong>Tools → Global</strong> 里搜索 <code>place_global</code> 查看 placement 相关属性，也可直接 <code>set_db</code>。以脚本 <code>03_place.tcl</code> 为准。</p>
+
+  <h3>4.4 Useful skew：故意"做不平"，换取时序余量</h3>
+  <p>传统时钟树追求 zero skew，但 useful skew 故意打破这个约定：<strong>有意识地调整特定 FF 的时钟到达时间</strong>，把时序预算从宽松路径"借"给紧张路径。</p>
+  <div class="grid-2">
+    <div class="card">
+      <h4 style="margin-top:0">修 setup 的两种方向</h4>
+      <ul class="clean small">
+        <li><strong>Delay capture clock：</strong>在目的 FF 的时钟路径上加 buffer，推迟捕获沿，给数据更多到达时间。</li>
+        <li><strong>Advance launch clock：</strong>让源 FF 的时钟更快到达，数据更早发射。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">本质</h4>
+      <p class="small">时序预算的"再分配"：从 relaxed path 借 slack，去救 critical/violating path。它不是万能药，借过头会把另一条路径变成新的 critical path。</p>
+    </div>
+  </div>
+  <p>工具里对应 <code>set_db opt_skew timing</code>；课堂提到可进一步设为 <code>standard</code> / <code>extreme</code>，强度递增。第一轮通常先不开或保守，跑完看结果再决定是否放开。</p>
+
+  <h3>4.5 OCV 与 CPPR：为什么时序分析要"故意悲观"</h3>
+  <p>同一片 wafer 上不同 die、同一 die 内不同区域，PVT 都会有差异，这就是 <strong>OCV（On-Chip Variation）</strong>。STA 时用 <strong>derate</strong> 参数模拟：launch 路径乘大于 1 的系数（变慢），capture 路径乘小于 1 的系数（变快），让 setup/hold 检查更悲观，覆盖制造波动。</p>
+
+  <div class="callout note">
+    <div class="ct">Setup 的直观不等式</div>
+    <p>理想情况：<code>D_launch + D_data &lt; D_capture + T_cycle</code></p>
+    <p>考虑波动后：<code>D_launch·(1+x) + D_data·(1+y) &lt; D_capture·(1−z) + T_cycle</code></p>
+    <p>其中 x、y、z 为正。只满足理想不等式的电路，制造后可能跑不到目标频率，严重时功能失效、良率下降。</p>
+  </div>
+
+  <figure class="fig">
+    <svg viewBox="0 0 900 300" role="img" aria-label="OCV 与 CPPR：公共时钟路径同时被当作 launch 和 capture">
+      <circle cx="90" cy="150" r="8" fill="var(--brand)"/>
+      <text x="90" y="128" text-anchor="middle" class="svg-title">Clock source</text>
+      <line x1="98" y1="150" x2="380" y2="150" stroke="var(--brand)" stroke-width="4"/>
+      <rect x="250" y="136" width="34" height="28" rx="4" fill="var(--panel)" stroke="var(--brand)"/>
+      <text x="267" y="155" text-anchor="middle" class="svg-small">buf</text>
+      <text x="235" y="190" class="svg-small">common path（同一段物理电路，真实 delay 1 ns）</text>
+      <circle cx="380" cy="150" r="5" fill="var(--brand)"/>
+      <path d="M380 150 L520 150 L520 72 L690 72" fill="none" stroke="var(--accent)" stroke-width="3"/>
+      <path d="M380 150 L520 150 L520 232 L690 232" fill="none" stroke="var(--teal)" stroke-width="3"/>
+      <rect x="690" y="48" width="86" height="46" rx="6" fill="var(--accent-soft)" stroke="var(--accent)"/>
+      <text x="733" y="68" text-anchor="middle" class="svg-small">Launch FF</text>
+      <text x="733" y="84" text-anchor="middle" class="svg-small">late ×1.2</text>
+      <rect x="690" y="210" width="86" height="46" rx="6" fill="var(--teal-soft)" stroke="var(--teal)"/>
+      <text x="733" y="230" text-anchor="middle" class="svg-small">Capture FF</text>
+      <text x="733" y="246" text-anchor="middle" class="svg-small">early ×0.9</text>
+      <text x="520" y="112" text-anchor="middle" class="svg-small">launch path</text>
+      <text x="520" y="274" text-anchor="middle" class="svg-small">capture path</text>
+      <rect x="300" y="270" width="300" height="24" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-dasharray="4 3"/>
+      <text x="450" y="286" text-anchor="middle" class="svg-small">CPPR 修正 = 1.2 − 0.9 = 0.3 ns</text>
+    </svg>
+    <figcaption>公共时钟路径是同一段物理电路，不可能同时"慢 1.2 倍"和"快 0.9 倍"。CPPR 把重复计算的悲观量扣掉。</figcaption>
+  </figure>
+
+  <p><strong>CPPR（Clock Reconvergence Pessimism Removal）</strong>就是为共享时钟段（common path）去掉 OCV derate 带来的重复悲观。课堂例子：common path 真实 delay 1 ns，launch 用 late derate 1.2 → 1.2 ns，capture 用 early derate 0.9 → 0.9 ns，多算了 0.3 ns，CPPR 把这 0.3 ns 加回去。</p>
+
+  <h3>4.6 跑 placement：place_opt 与 tie cell</h3>
+  <ol class="steps">
+    <li><strong>恢复 floorplan db：</strong>进入 <code>/home/centos/EE291F/innovus</code>，启动 Innovus，读上一阶段 db。</li>
+    <li><strong>设置 DRV 与 uncertainty：</strong>按 4.2/4.3 配置 fanout 上限、max transition、uncertainty 等。</li>
+    <li><strong>设置流程与 place 模式：</strong>process node、flow effort、congestion effort、power effort、early clock flow、opt_max_length；可在 Tools → Global 查看 <code>place_global</code> 属性含义。</li>
+    <li><strong>设置 analysis type：</strong>启用 OCV derate；CPPR 用于去掉公共路径的重复悲观；设置 delay calculation mode 与 path group。</li>
+    <li><strong>执行 <code>place_opt_design</code>：</strong>工具完成摆放与初步优化。</li>
+    <li><strong>插入 tie cell：</strong>把需要恒接高/低的标准单元输入，通过 TieHigh/TieLow 连接，而不是直接接 VDD/VSS。</li>
+    <li><strong>保存 db，读 QoR。</strong></li>
+  </ol>
+
+  <div class="callout warn">
+    <div class="ct">Tie cell：为什么不能把 gate 直接接电源/地？</div>
+    <p>栅氧化层极薄，直接把 gate 接到 VDD/VSS 有击穿风险。标准单元库提供 <strong>TieHigh</strong>（供 VDD 电位）和 <strong>TieLow</strong>（供地电位）。Tie cell 自身也有驱动能力，所以要约束它的 fanout，并限制它到 floating pin 的最大插入距离；工具会优先在这个距离内找合适位置插入。</p>
+  </div>
+
+  <h3>4.7 QoR：placement 做完到底看什么</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>指标</th><th>本实验 / 课堂数值</th><th>怎么读</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Density</strong></td><td>67.975%</td><td>55 nm 下可接受，仍留有布线余量。过高会增加 route 风险。</td></tr>
+        <tr><td><strong>WNS</strong><br><span class="small muted">Worst Negative Slack</span></td><td>应为正</td><td>正 = 所有约束满足；负 = 看量级。几十 ps 通常后续可修；几百 ps 要查根因。</td></tr>
+        <tr><td><strong>TNS</strong><br><span class="small muted">Total Negative Slack</span></td><td>应为 0</td><td>所有违例路径的负 slack 之和；比单看 WNS 更能反映整体。</td></tr>
+        <tr><td><strong>Internal path groups</strong></td><td>reg2reg / reg2mem / mem2reg</td><td>优先看内部路径，而不是 I/O 路径；这些最能反映核心逻辑的时序。</td></tr>
+        <tr><td><strong>Overflow / Hotspot</strong></td><td>越低越好</td><td>overflow 非零或 hotspot 多，说明局部布线资源紧张，route 可能失败。</td></tr>
+        <tr><td><strong>DRV</strong></td><td>应 clean</td><td>transition/capacitance/fanout 违例；没清干净会拖累后续。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout good">
+    <div class="ct">Placement 后的"short"为什么可以忽略？</div>
+    <p>Placement 后能看到一些走线，这些是工具内部 <strong>global route 估算</strong>出来的，不是最终真实布线。因此此时报告的所有 short 都是<strong>假违例</strong>，可以忽略。真正的 short 要在 route 之后看。</p>
+  </div>
+
+  <h4>WNS 为负时怎么判断</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>现象</th><th>判断</th><th>动作</th></tr></thead>
+      <tbody>
+        <tr><td>几十 ps，违例路径少</td><td>后续 opt/route 很可能修掉</td><td>继续往下跑，route 后看结果</td></tr>
+        <tr><td>几百 ps，违例路径多</td><td>当前策略/约束可能有问题</td><td>查根因：约束过紧？macro 位置？density？回退调整后重跑</td></tr>
+        <tr><td>某个 path group 特别差</td><td>局部逻辑/摆放问题</td><td>进该组详细报告，看 begin/end、data path、clock path</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>4.8 GUI 技巧：定位、选中、压暗</h3>
+  <ul class="clean">
+    <li><strong>选中对象：</strong>cell、port、pin、net 都可以；等价 Tcl 命令 <code>select_obj &lt;object&gt;</code>。</li>
+    <li><strong>高亮：</strong>选中后高亮，便于在密集版图中找到目标。</li>
+    <li><strong>压暗周围（F12）：</strong>第一次压暗，第二次更暗近乎全黑，第三次恢复。修 DRC 时非常实用。</li>
+    <li><strong>Design Browser：</strong>选 instance/module，layout 同步高亮，快速把逻辑层次映射到物理位置。</li>
+  </ul>
+
+  <div class="callout note">
+    <div class="ct">本阶段完成标志</div>
+    <p>标准单元从"堆在左下角"变成在 core 内有序摆放；WNS/TNS 可接受；density 67.975%；DRV clean；tie cell 已插入；db 已保存。此时 clock 仍是理想时钟，真正的时钟树留给 Lab3。</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     05 LAB3
+     ============================================================ -->
+<section class="section" id="lab3">
+  <div class="section-head"><span class="num">05</span><h2>Lab3 · CTS：把"理想时钟"变成真正的时钟树</h2></div>
+  <p class="lead">
+    时钟是数字电路里扇出最大、最关键的信号。Placement 阶段工具把 clock 当作理想源：一个源点瞬间送到所有 DFF。
+    CTS（Clock Tree Synthesis）要把它变成由 buffer/inverter 组成的真实树，让每个 sink 的到达时间尽量一致、尽量早。
+  </p>
+
+  <h3>5.1 为什么需要 CTS</h3>
+  <p>在网表里，一个 clock source 会分叉到成百上千条路径，最终接到每个 DFF 的 CK pin。这些分支像一棵树的枝干，DFF 是树叶，所以叫 <strong>clock tree</strong>。不同路径的传播 delay 不同，这个差异就是 <strong>skew</strong>。skew 过大会直接破坏 setup/hold，因此必须在 P&amp;R 中对时钟做高扇出优化，这就是 CTS。</p>
+
+  <figure class="fig">
+    <svg viewBox="0 0 920 390" role="img" aria-label="时钟树：源点、缓冲器、分支、DFF 叶子">
+      <circle cx="460" cy="34" r="9" fill="var(--brand)"/>
+      <text x="460" y="18" text-anchor="middle" class="svg-title">Clock source</text>
+      <line x1="460" y1="43" x2="460" y2="86" stroke="var(--brand)" stroke-width="4"/>
+      <rect x="443" y="86" width="34" height="26" rx="4" fill="var(--panel)" stroke="var(--brand)"/>
+      <text x="460" y="103" text-anchor="middle" class="svg-small">buf</text>
+      <path d="M460 112 L460 140 L270 140 L270 178" fill="none" stroke="var(--brand)" stroke-width="3"/>
+      <path d="M460 140 L650 140 L650 178" fill="none" stroke="var(--brand)" stroke-width="3"/>
+      <rect x="253" y="178" width="34" height="26" rx="4" fill="var(--panel)" stroke="var(--brand)"/>
+      <rect x="633" y="178" width="34" height="26" rx="4" fill="var(--panel)" stroke="var(--brand)"/>
+      <path d="M270 204 L270 236 L140 236 L140 274" fill="none" stroke="var(--teal)" stroke-width="2.5"/>
+      <path d="M270 236 L400 236 L400 274" fill="none" stroke="var(--teal)" stroke-width="2.5"/>
+      <path d="M650 204 L650 236 L540 236 L540 274" fill="none" stroke="var(--teal)" stroke-width="2.5"/>
+      <path d="M650 236 L780 236 L780 274" fill="none" stroke="var(--teal)" stroke-width="2.5"/>
+      <g fill="var(--gold-soft)" stroke="var(--gold)">
+        <rect x="110" y="274" width="60" height="42" rx="5"/>
+        <rect x="370" y="274" width="60" height="42" rx="5"/>
+        <rect x="510" y="274" width="60" height="42" rx="5"/>
+        <rect x="750" y="274" width="60" height="42" rx="5"/>
+      </g>
+      <g class="svg-small" text-anchor="middle">
+        <text x="140" y="299">DFF</text><text x="400" y="299">DFF</text>
+        <text x="540" y="299">DFF</text><text x="780" y="299">DFF</text>
+        <text x="140" y="334">leaf</text><text x="400" y="334">leaf</text>
+        <text x="540" y="334">leaf</text><text x="780" y="334">leaf</text>
+      </g>
+      <text x="460" y="370" text-anchor="middle" class="svg-small">source → 一级 buffer → 分支 → 多级 buffer → DFF CK；公共段越长，common path 越长</text>
+    </svg>
+    <figcaption>理想时钟树：从源点到每个 sink 的路径尽量等长、尽量短，并尽量共享公共路径。</figcaption>
+  </figure>
+
+  <p>CTS 的三个优化目标：</p>
+  <ol class="clean">
+    <li><strong>Minimize latency：</strong>让 clock 从源点到所有 sink 的绝对传播时间尽量短。</li>
+    <li><strong>Reduce skew：</strong>同一时钟域内、以及有时序相关性的时钟之间，到达时间差尽量小。</li>
+    <li><strong>Maximize common path：</strong>让各条路径尽量共享同一段时钟树，减少 variation 的影响。</li>
+  </ol>
+
+  <h3>5.2 Latency、Skew 与 Common Path：三个必须会算的量</h3>
+  <div class="grid-3">
+    <div class="mini"><div class="k">Latency</div><div class="v">绝对时间</div><div class="d">从 clock source 到某个 sink 的整条路径延迟。越小越好。</div></div>
+    <div class="mini"><div class="k">Skew</div><div class="v">相对偏差</div><div class="d"><code>T_capture − T_launch</code>，两条路径到达时间的差。越小越好。</div></div>
+    <div class="mini"><div class="k">Common path</div><div class="v">共享段</div><div class="d">多条路径共同经过的时钟段。越长，变化越一致，越不容易出 skew。</div></div>
+  </div>
+
+  <figure class="fig">
+    <svg viewBox="0 0 900 300" role="img" aria-label="Latency 与 skew：两条路径分别经过 3 个和 5 个 buffer">
+      <circle cx="80" cy="150" r="8" fill="var(--brand)"/>
+      <text x="80" y="128" text-anchor="middle" class="svg-title">source</text>
+      <path d="M88 150 L170 150 L170 82 L650 82" fill="none" stroke="var(--teal)" stroke-width="3"/>
+      <path d="M88 150 L170 150 L170 218 L650 218" fill="none" stroke="var(--accent)" stroke-width="3"/>
+      <g fill="var(--panel)" stroke="var(--teal)">
+        <rect x="240" y="68" width="30" height="28" rx="4"/><rect x="380" y="68" width="30" height="28" rx="4"/><rect x="520" y="68" width="30" height="28" rx="4"/>
+      </g>
+      <g fill="var(--panel)" stroke="var(--accent)">
+        <rect x="240" y="204" width="30" height="28" rx="4"/><rect x="340" y="204" width="30" height="28" rx="4"/>
+        <rect x="440" y="204" width="30" height="28" rx="4"/><rect x="540" y="204" width="30" height="28" rx="4"/>
+        <rect x="620" y="204" width="30" height="28" rx="4"/>
+      </g>
+      <rect x="680" y="58" width="70" height="48" rx="5" fill="var(--gold-soft)" stroke="var(--gold)"/>
+      <rect x="680" y="194" width="70" height="48" rx="5" fill="var(--gold-soft)" stroke="var(--gold)"/>
+      <text x="715" y="86" text-anchor="middle" class="svg-small">DFF1</text>
+      <text x="715" y="222" text-anchor="middle" class="svg-small">DFF2</text>
+      <text x="350" y="40" text-anchor="middle" class="svg-small">latency = 3 个 buffer ≈ 3 ns</text>
+      <text x="350" y="268" text-anchor="middle" class="svg-small">latency = 5 个 buffer ≈ 5 ns</text>
+      <text x="350" y="150" text-anchor="middle" class="svg-title">skew = 5 − 3 = 2 ns</text>
+    </svg>
+    <figcaption>课堂用的直观例子：同一时钟源，一条路径 3 个 buffer、一条 5 个 buffer，若每级 1 ns，则 latency 分别为 3/5 ns，skew = 2 ns。</figcaption>
+  </figure>
+
+  <div class="callout note">
+    <div class="ct">课堂强调：latency 和 skew 是"指导值"，不是硬性 KPI</div>
+    <p>最终目标是 timing 收敛。只要 setup/hold 能收干净，latency 比目标略大、skew 不是极小，都可以接受。不要为了追求漂亮的 skew 数字，让工具在很短的区域反复垫 buffer，反而把整棵树拖长、面积和功耗变差。</p>
+  </div>
+
+  <h3>5.3 Skew group：先分清哪些时钟需要"做平"</h3>
+  <p>Innovus 把每个 clock source 驱动的时钟网络称为一个 <strong>skew group</strong>。不同时钟源驱动的两组寄存器，如果它们之间<strong>没有 timing path</strong>，就不需要把两棵树做平；只有存在交叠/时序相关性的时钟，才需要控制它们之间的 skew。</p>
+  <ul class="clean">
+    <li><strong>同一 skew group 内：</strong>所有 sink 由同一 clock 驱动，必须控制 skew。</li>
+    <li><strong>相关时钟之间：</strong>有 data path 跨越，需要平衡或约束。</li>
+    <li><strong>不相关时钟：</strong>没有 timing path，不必强行做平，否则浪费资源。</li>
+  </ul>
+
+  <h3>5.4 CTS 设置全景：每条设置都在"指导工具建树"</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>设置</th><th>课堂 / 实验取值</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>opt_skew</code></td><td><code>timing</code></td><td>允许优化时考虑 useful skew；第一轮可先关，设计难收敛再打开 standard/extreme。</td></tr>
+        <tr><td>Clock inverter</td><td>启用（true）</td><td>指定用 clock inverter 建树，而不是 clock buffer。</td></tr>
+        <tr><td>Max fanout</td><td><code>16</code></td><td>一个 buffer/inverter 最多推 16 个负载；超过就插 buffer 分级。</td></tr>
+        <tr><td>Target skew</td><td>课堂示例 <code>0.2 ns</code></td><td>给工具一个可接受的 skew 目标，不要设 0。</td></tr>
+        <tr><td>Clock transition</td><td>课堂示例 <code>80 ps</code></td><td>约束时钟翻转时间，避免慢翻转拖累 downstream delay。</td></tr>
+        <tr><td>Clock cell type</td><td>LVT，X6 / X8 / X12 / X16</td><td>只允许这些尺寸的 clock inverter 参与建树。</td></tr>
+        <tr><td>NDR</td><td>top/trunk 2W2S；leaf 1W2S</td><td>给时钟线更宽的线宽/更大的间距，降低 RC 与串扰。</td></tr>
+        <tr><td>Uncertainty</td><td>按阶段调整</td><td>CTS 后已有真实时钟，可把 skew/jitter 相关余量收小。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout warn">
+    <div class="ct">为什么 target skew 不设 0？</div>
+    <p>如果设成 0，工具会"无脑"地在很短的区域反复垫 buffer，把每个 sink 都垫到和最差路径一样长。结果是整棵树被最长、最不合理的路径拖长，面积、功耗、latency 全部变差。更合理的做法是设一个可接受的 100–200 ps 目标，让工具在合理范围内做平；最终仍以 timing 收敛为准。</p>
+  </div>
+
+  <h4>Max fanout = 16 时，遇到 18 个负载怎么办？</h4>
+  <p>不能让一个 buffer 直接推 18 个。做法是分级：先让一个 buffer 推 2 个中间 buffer，再由这两个 buffer 分担 18 个负载（例如各推 9 个）；或者分成 3 组各 6 个。核心是<strong>把大 fanout 拆成多级小 fanout</strong>，保证每级 transition 和 delay 可控。</p>
+
+  <h3>5.5 NDR：为什么时钟线不能按默认最小规则走</h3>
+  <p>默认绕线用最小线宽、最小间距，这样同一面积内能布最多的线，对普通信号最有利。但时钟线不一样：它扇出大、路径长、对 delay 和噪声敏感。用最小规则会导致：</p>
+  <ul class="clean">
+    <li>线宽小 → 方块电阻大 → RC delay 大；</li>
+    <li>间距小 → 与相邻信号耦合电容大 → 串扰/噪声风险高。</li>
+  </ul>
+  <p>因此给时钟线加 <strong>NDR（Non-Default Rule）</strong>。最常见的是 <strong>2W2S = double width + double space</strong>：线宽加倍、间距加倍。代价是占用更多布线资源，所以不能全树都用最激进的规则，要分层。</p>
+
+  <figure class="fig">
+    <svg viewBox="0 0 900 340" role="img" aria-label="时钟树 NDR 分层：top、trunk、leaf">
+      <rect x="250" y="20" width="400" height="76" rx="10" fill="var(--red-soft)" stroke="var(--red)"/>
+      <text x="450" y="48" text-anchor="middle" class="svg-title">TOP · 源头到一级分支</text>
+      <text x="450" y="70" text-anchor="middle" class="svg-small">2W2S + shielding（两侧地线保护）</text>
+      <text x="450" y="88" text-anchor="middle" class="svg-small">最关键：所有时钟都经过，优先保完整性</text>
+
+      <rect x="180" y="116" width="540" height="76" rx="10" fill="var(--gold-soft)" stroke="var(--gold)"/>
+      <text x="450" y="144" text-anchor="middle" class="svg-title">TRUNK · 中间分支</text>
+      <text x="450" y="166" text-anchor="middle" class="svg-small">2W2S</text>
+      <text x="450" y="184" text-anchor="middle" class="svg-small">重要，但可去掉额外 shielding，节省资源</text>
+
+      <rect x="110" y="212" width="680" height="76" rx="10" fill="var(--teal-soft)" stroke="var(--teal)"/>
+      <text x="450" y="240" text-anchor="middle" class="svg-title">LEAF · 接近每个 sink 的末端</text>
+      <text x="450" y="262" text-anchor="middle" class="svg-small">1W2S（双倍间距）或仅双倍线宽</text>
+      <text x="450" y="280" text-anchor="middle" class="svg-small">线短、影响局部；不必用最激进规则，避免浪费布线资源</text>
+
+      <path d="M450 96 L450 112" stroke="var(--line-2)" stroke-width="2"/>
+      <path d="M450 192 L450 208" stroke="var(--line-2)" stroke-width="2"/>
+      <text x="40" y="60" class="svg-small">优先级高</text>
+      <text x="40" y="252" class="svg-small">优先级低</text>
+    </svg>
+    <figcaption>课堂的分层思路：top 最重要（可加 shielding），trunk 次之，leaf 线短可降级。实验里 top/trunk 用 2W2S，leaf 用 1W2S；不要全树都用最激进规则。</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>层级</th><th>位置</th><th>典型规则</th><th>原因</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Top</strong></td><td>clock source 出来的主干</td><td>2W2S，必要时加 shielding</td><td>所有时钟都经过，影响全局；要最低 RC、最强抗干扰。</td></tr>
+        <tr><td><strong>Trunk</strong></td><td>中间分支</td><td>2W2S</td><td>仍承担大扇出，但可去掉额外屏蔽以节省资源。</td></tr>
+        <tr><td><strong>Leaf</strong></td><td>靠近 DFF 的末端</td><td>1W2S 或双倍线宽</td><td>线短、影响局部；降级可避免浪费布线资源。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">本实验：leaf 用 M4–M6、width 1、space 2（即 1W2S）；top/trunk 用 2W2S，主要走在 M5/M6。具体层与规则以 <code>04_cts.tcl</code> 为准。</p>
+
+  <h3>5.6 为什么 CTS 偏爱 inverter，而且用 LVT？</h3>
+  <p>这是课堂上反复强调、也是面试常问的问题。Buffer 本质上就是两个级联的 inverter，功能一样，为什么时钟树更倾向 inverter？</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>维度</th><th>Clock inverter</th><th>Clock buffer</th></tr></thead>
+      <tbody>
+        <tr><td>晶体管数</td><td>2（1 PMOS + 1 NMOS）</td><td>4（两个 inverter 级联）</td></tr>
+        <tr><td>输入电容 / 内部寄生</td><td>约少 50%</td><td>更大</td></tr>
+        <tr><td>面积 / 动态功耗</td><td>更小</td><td>更大</td></tr>
+        <tr><td>占空比</td><td>级联时上升/下降沿交替，能自然补偿占空比失真</td><td>NMOS/PMOS 驱动能力差异会逐级累积，占空比容易失真</td></tr>
+        <tr><td>使用方式</td><td>成对使用（两级 inverter 等效 buffer）</td><td>单独使用</td></tr>
+        <tr><td>EM 风险</td><td>选中等驱动（X6–X16），避免过大电流</td><td>同理，避免过大驱动</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout gold">
+    <div class="ct">面试标准答法：inverter 的两个核心优势</div>
+    <p><strong>① 面积与功耗：</strong>inverter 只需 2 个晶体管，buffer 要 4 个；时钟树动辄几百个驱动单元，输入电容和内部寄生电容减半，动态功耗和面积显著下降。这是最关键的工程原因。<br>
+    <strong>② 占空比：</strong>时钟通常要求 50% duty cycle。buffer 的 NMOS/PMOS 驱动强度不完全对称，多级级联会累积占空比失真；inverter 链高/低交替翻转，能自然补偿，到 DFF 端仍保持较好的对称性。</p>
+  </div>
+
+  <p><strong>为什么用 LVT？</strong>时钟希望走得越快越好。LVT（low-Vt）单元速度最快，代价是 leakage 偏大；但 clock tree 只占设计的一小部分，且只在高扇出/关键路径上使用，leakage 代价可以接受。因此本实验选 <strong>LVT clock inverter，X6 / X8 / X12 / X16</strong>：中等偏大的驱动能力，既够强，又不会因尺寸过大引入 EM 问题。</p>
+
+  <h3>5.7 CTS 流程：spec → clock_opt → report</h3>
+  <ol class="steps">
+    <li><strong>设置 opt mode 与 CTS 参数：</strong>按 5.4 配好 inverter、fanout、target skew、transition、NDR 等。</li>
+    <li><strong>调整 uncertainty：</strong>CTS 后已有真实时钟，可把 clock skew/jitter 带来的部分余量收小，但仍保留 margin 给后续 route。</li>
+    <li><strong>创建 clock spec：</strong>工具根据 SDC 和前面的设置自动生成 clock tree spec。工程上常把它导出成独立文件，方便手动修改特殊约束。</li>
+    <li><strong>执行 <code>clock_opt_design</code>：</strong>建树并做初步优化。</li>
+    <li><strong>看报告：</strong>检查 max/min latency、skew、最长/最短 clock path；必要时用 CTD 深入看。</li>
+  </ol>
+
+  <p>课堂演示里还有一个细节：SDC 中已有 clock latency 设定（示例 1.5 ns），工具默认会沿用；如果工程师想覆盖，可以在 spec 之后再加设置，或直接改 clock spec 文件。最终以你最后写入的设置生效。</p>
+
+  <h3>5.8 结果与 CTD：数字之外还要"看树"</h3>
+  <div class="grid-4">
+    <div class="mini"><div class="k">Max latency</div><div class="v">354 ps</div><div class="d">讲义数据；课堂另一次 run 为 358 ps</div></div>
+    <div class="mini"><div class="k">Min latency</div><div class="v">344 ps</div><div class="d">讲义数据；课堂另一次 run 为 354 ps</div></div>
+    <div class="mini"><div class="k">Skew</div><div class="v">10 ps</div><div class="d">满足设计目标；课堂另一次 run 为 4 ps</div></div>
+    <div class="mini"><div class="k">Density</div><div class="v">62.039%</div><div class="d">overflow = 0，仍有布线空间</div></div>
+  </div>
+  <p class="small muted" style="margin-top:10px">讲义指出：max latency 比配置值略高，但 skew 达标；latency/skew 只是指导值，最终 timing 收敛即可。不同 run 数值会波动。</p>
+
+  <h4>用 CTD（Clock Tree Debugger）检查时钟树</h4>
+  <ol class="steps">
+    <li>在 Innovus 执行 <code>gui_ctd_open</code> 打开 CTD 窗口。</li>
+    <li>打开 <strong>Clock Path Browser</strong> 子窗口。</li>
+    <li>选中 skew group，右键选择 <strong>Max Path</strong> 并指定高亮颜色；最长 clock path 会同时在 CTD 面板和 layout 窗口高亮。</li>
+    <li>按 net type 给 net 上色，观察时钟线、data line 的分布。</li>
+  </ol>
+
+  <div class="callout warn">
+    <div class="ct">最长 clock path 一定要人工看一眼</div>
+    <p>正常情况下最长路径就是树里最深的一条。但如果看到时钟线掉进两个 SRAM 之间的窄缝、绕来绕去、很多线纠缠，说明这块的 macro 摆放/通道有问题：线被迫绕远，最长路径被不必要地拉长，整棵树的 skew 目标也会被它拖累。这时应该回到 floorplan/placement 调整 SRAM 位置或通道，而不是只在 CTS 里硬压 skew。</p>
+  </div>
+
+  <h3>5.9 Post-CTS：时钟变真实了，必须再优化一轮</h3>
+  <p>CTS 之前 clock 是理想的；CTS 之后插入了大量 buffer/inverter，真实延迟和负载都变了，DRV、setup、hold 很可能恶化。所以 CTS 后必须做 post-CTS 优化。</p>
+  <ul class="clean">
+    <li><strong>先修 DRV：</strong>transition/capacitance/fanout，尤其是 clock tree 附近的新增负载。</li>
+    <li><strong>再修 setup：</strong>用 sizing、buffer、VT swap 等手段。</li>
+    <li><strong>最后修 hold：</strong>可以 size down 或插 buffer 增加 data delay，但前提是<strong>不能牺牲 setup margin</strong>。</li>
+  </ul>
+  <p>本实验 post-CTS 后：无 setup/hold violation，DRV clean，density 62.039%，overflow 0，可以进入 route。</p>
+
+  <div class="callout good">
+    <div class="ct">本阶段完成标志</div>
+    <p>clock tree 已建好；latency 约 344–354 ps、skew 约 10 ps；CTD 看过最长路径且无异常绕行；post-CTS 后 setup/hold/DRV clean；density 62.039%、overflow 0；db 已保存。</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     06 LAB4
+     ============================================================ -->
+<section class="section" id="lab4">
+  <div class="section-head"><span class="num">06</span><h2>Lab4 · Route：把线真正连起来，并收干净</h2></div>
+  <p class="lead">
+    Route 是物理实现的最后一大步：把逻辑连接变成真实的金属几何。它分 global route、detail route、search &amp; repair 三个阶段；
+    完成后还要用真实 RC 做 post-route 优化、读 timing report、手动 ECO 修 setup/hold，最后清掉 open/short/DRC。
+  </p>
+
+  <h3>6.1 Routing flow：先规划，再落地，最后修补</h3>
+  <div class="grid-3">
+    <div class="card">
+      <h4 style="margin-top:0">① Global route</h4>
+      <p class="small">把设计划成 gcell 网格，估算每个格子的布线资源与需求，做全局分配。相当于"先规划怎么走"。</p>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">② Detail route</h4>
+      <p class="small">在每层实际的 routing track 上完成具体走线，是真正的几何布线。</p>
+    </div>
+    <div class="card">
+      <h4 style="margin-top:0">③ Search &amp; repair</h4>
+      <p class="small">绕完后不可避免有 DRC/short，工具搜索可调整的路径，尝试挪线、换层、绕开，迭代修复。</p>
+    </div>
+  </div>
+
+  <figure class="fig">
+    <svg viewBox="0 0 900 340" role="img" aria-label="Global route 的 gcell 网格：资源与需求">
+      <g stroke="var(--line-2)" fill="none">
+        <rect x="60" y="40" width="760" height="240" rx="4"/>
+        <line x1="212" y1="40" x2="212" y2="280"/><line x1="364" y1="40" x2="364" y2="280"/>
+        <line x1="516" y1="40" x2="516" y2="280"/><line x1="668" y1="40" x2="668" y2="280"/>
+        <line x1="60" y1="100" x2="820" y2="100"/><line x1="60" y1="160" x2="820" y2="160"/>
+        <line x1="60" y1="220" x2="820" y2="220"/>
+      </g>
+      <g class="svg-small" text-anchor="middle">
+        <text x="136" y="72">10 / 6</text><text x="288" y="72">10 / 8</text><text x="440" y="72">10 / 4</text>
+        <text x="592" y="72">10 / 7</text><text x="744" y="72">10 / 3</text>
+        <text x="136" y="132">10 / 5</text><text x="288" y="132">10 / 9</text><text x="440" y="132">10 / 2</text>
+        <text x="592" y="132">10 / 6</text><text x="744" y="132">10 / 4</text>
+        <text x="136" y="192">10 / 8</text><text x="288" y="192">10 / 5</text>
+        <text x="440" y="192" fill="var(--red)" font-weight="700">10 / 15</text>
+        <text x="592" y="192">10 / 3</text><text x="744" y="192">10 / 7</text>
+        <text x="136" y="252">10 / 4</text><text x="288" y="252">10 / 6</text><text x="440" y="252">10 / 5</text>
+        <text x="592" y="252">10 / 2</text><text x="744" y="252">10 / 6</text>
+      </g>
+      <rect x="366" y="162" width="148" height="56" fill="none" stroke="var(--red)" stroke-width="2"/>
+      <text x="440" y="316" text-anchor="middle" class="svg-small">每格：可用布线资源 / 当前需求；需求 15 &gt; 资源 10 → congestion hotspot（红色）</text>
+    </svg>
+    <figcaption>Global route 用 gcell 做资源与需求匹配。需求超过资源的格子会变红，就是后续 route 的高风险区。</figcaption>
+  </figure>
+
+  <p>如果某个区域大量绕不开，工具再努力也修不掉。这时不是继续在 route 里硬扛，而是<strong>回到 placement/floorplan</strong>：加 partial blockage 让单元分散、调整 macro 通道、降低局部密度，给 route 腾出资源。</p>
+
+  <h3>6.2 Routing track：每一层都有自己的"车道"</h3>
+  <p>Tech LEF 定义每层金属的 <strong>preferred direction</strong>（优先方向）和 <strong>pitch</strong>（最小线宽 + 最小间距）。工具绕线时会让金属中心落在 track 上，这样能在有限面积内最大化布线资源。</p>
+  <ul class="clean">
+    <li><strong>方向：</strong>通常奇数层水平、偶数层垂直（例如 M1/M3/M5 水平，M2/M4/M6 垂直）；具体以 PDK/tech LEF 为准。</li>
+    <li><strong>Pitch：</strong>相邻两条 track 的中心距，等于 minimum width + minimum space。</li>
+    <li><strong>Track 对齐：</strong>所有走线中心落在 track 上，保证规则合法、资源可预测。</li>
+  </ul>
+
+  <figure class="fig">
+    <svg viewBox="0 0 900 280" role="img" aria-label="Routing track：水平层与垂直层的 preferred direction">
+      <g stroke="var(--brand)" stroke-width="1.6">
+        <line x1="60" y1="60" x2="400" y2="60"/><line x1="60" y1="90" x2="400" y2="90"/>
+        <line x1="60" y1="120" x2="400" y2="120"/><line x1="60" y1="150" x2="400" y2="150"/>
+        <line x1="60" y1="180" x2="400" y2="180"/><line x1="60" y1="210" x2="400" y2="210"/>
+      </g>
+      <text x="230" y="38" text-anchor="middle" class="svg-title">M1 / M3 / M5 · 水平</text>
+      <g stroke="var(--teal)" stroke-width="1.6">
+        <line x1="560" y1="50" x2="560" y2="230"/><line x1="600" y1="50" x2="600" y2="230"/>
+        <line x1="640" y1="50" x2="640" y2="230"/><line x1="680" y1="50" x2="680" y2="230"/>
+        <line x1="720" y1="50" x2="720" y2="230"/><line x1="760" y1="50" x2="760" y2="230"/>
+        <line x1="800" y1="50" x2="800" y2="230"/>
+      </g>
+      <text x="680" y="38" text-anchor="middle" class="svg-title">M2 / M4 / M6 · 垂直</text>
+      <line x1="60" y1="252" x2="140" y2="252" stroke="var(--accent)" stroke-width="1.5"/>
+      <text x="150" y="256" class="svg-small">pitch = min width + min space</text>
+      <text x="230" y="276" text-anchor="middle" class="svg-small">金属中心落在 track 上</text>
+      <text x="680" y="276" text-anchor="middle" class="svg-small">相邻层方向交替，便于换层</text>
+    </svg>
+    <figcaption>Preferred direction 与 pitch 由 tech LEF 定义。工具让每层走线落在自己的 track 上，实现资源最大化。</figcaption>
+  </figure>
+
+  <h3>6.3 Route 设置：effort、RC、uncertainty、修复顺序</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>设置</th><th>课堂 / 实验</th><th>含义与取舍</th></tr></thead>
+      <tbody>
+        <tr><td><code>design_flow_effort</code></td><td>课堂演示 extreme</td><td>express 最快但牺牲 QoR；standard 平衡；extreme 花更多 runtime 换优化质量。按设计难度选。</td></tr>
+        <tr><td>RC extraction</td><td>post-route 用真实 RC</td><td>route 后已有真实几何，抽 RC 的引擎与前面不同；时序计算从"预估"变成"真实"。</td></tr>
+        <tr><td>Uncertainty</td><td>逐步收紧（示例 150 ps → 50 ps）</td><td>越到后期信息越确定，margin 可收小；但最终 signoff 以 PT 为准，要留工具相关性余量。</td></tr>
+        <tr><td>修复顺序</td><td>DRV → setup → hold</td><td>transition 有问题时 setup/hold 都不可信；hold 修复会加 delay，可能伤 setup，所以放最后。</td></tr>
+        <tr><td>Tie cell</td><td>route 后再补一遍</td><td>新增连线后，可能还有需要恒接高/低的输入，要再插 tie cell。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>核心命令是 <code>route_design</code>；随后做 setup 优化、保存；再切到 hold 分析视图，按需迭代。最终用 <code>time_design</code> 生成 setup/hold 的最终时序结果。</p>
+
+  <h3>6.4 Post-route timing：先看整体，再进单条路径</h3>
+  <ol class="steps">
+    <li><strong>跑 route：</strong>完成后所有 signal net 都有真实几何连接。</li>
+    <li><strong>切 hold 分析视图：</strong>根据当前时序状态，对 setup 和 hold 分别做一轮或多轮修复。一般先 DRV/setup，再 hold。</li>
+    <li><strong><code>time_design</code>：</strong>生成最终 setup/hold 结果，log 里会同时打印 timing summary。</li>
+    <li><strong>进报告目录：</strong><code>/home/centos/EE291F/innovus/rpt</code>，例如 <code>final_Reg2Reg.tarpt.gz</code>。第一条路径会随 run 变化。</li>
+    <li><strong>先看 summary：</strong>WNS/TNS、各 path group 是否为正；再展开最差路径逐段分析。</li>
+  </ol>
+
+  <h3>6.5 解剖一条 timing report</h3>
+  <p>以讲义中的第一条 Reg2Reg 路径为例。读懂下面这些字段，就能判断"差在哪、为什么差、怎么修"。</p>
+
+  <figure class="fig">
+    <svg viewBox="0 0 1000 390" role="img" aria-label="Timing path：launch FF、组合逻辑、capture FF 与两路时钟">
+      <defs>
+        <marker id="ar3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+          <path d="M0,0 L9,4.5 L0,9 Z" fill="var(--accent)"/>
+        </marker>
+      </defs>
+      <circle cx="500" cy="34" r="8" fill="var(--brand)"/>
+      <text x="500" y="18" text-anchor="middle" class="svg-title">Clock source</text>
+      <path d="M500 42 L500 70 L170 70 L170 118" fill="none" stroke="var(--brand)" stroke-width="3"/>
+      <path d="M500 70 L830 70 L830 118" fill="none" stroke="var(--brand)" stroke-width="3"/>
+      <text x="300" y="60" class="svg-small">launch clock path</text>
+      <text x="700" y="60" class="svg-small">capture clock path</text>
+
+      <rect x="100" y="118" width="140" height="80" rx="8" fill="var(--brand-soft)" stroke="var(--brand)"/>
+      <text x="170" y="150" text-anchor="middle" class="svg-title">Launch FF</text>
+      <text x="170" y="170" text-anchor="middle" class="svg-small">CK → Q</text>
+      <text x="170" y="187" text-anchor="middle" class="svg-small">时钟到达 T_launch</text>
+
+      <rect x="390" y="128" width="220" height="60" rx="8" fill="var(--panel-2)" stroke="var(--line-2)" stroke-dasharray="5 4"/>
+      <text x="500" y="154" text-anchor="middle" class="svg-title">组合逻辑 / data path</text>
+      <text x="500" y="174" text-anchor="middle" class="svg-small">每级 cell delay + net delay</text>
+
+      <rect x="760" y="118" width="140" height="80" rx="8" fill="var(--teal-soft)" stroke="var(--teal)"/>
+      <text x="830" y="150" text-anchor="middle" class="svg-title">Capture FF</text>
+      <text x="830" y="170" text-anchor="middle" class="svg-small">D 端采样</text>
+      <text x="830" y="187" text-anchor="middle" class="svg-small">时钟到达 T_capture</text>
+
+      <line x1="240" y1="158" x2="386" y2="158" stroke="var(--accent)" stroke-width="3" marker-end="url(#ar3)"/>
+      <line x1="614" y1="158" x2="756" y2="158" stroke="var(--accent)" stroke-width="3" marker-end="url(#ar3)"/>
+      <text x="500" y="236" text-anchor="middle" class="svg-small">Data arrival = T_launch + data path delay</text>
+      <text x="500" y="260" text-anchor="middle" class="svg-small">Required = T_capture − setup − uncertainty + CPPR</text>
+      <text x="500" y="292" text-anchor="middle" class="svg-title">Slack = Required − Arrival</text>
+      <text x="500" y="318" text-anchor="middle" class="svg-small">slack &gt; 0：满足；slack &lt; 0：违例</text>
+      <text x="500" y="352" text-anchor="middle" class="svg-small">讲义示例：Required 2.92 ns，Arrival 2.486 ns，Slack +0.434 ns</text>
+    </svg>
+    <figcaption>Setup 检查的基本关系。真正读报告时，要把 launch clock、data path、capture clock 三段分开看。</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>字段</th><th>含义</th><th>怎么用</th></tr></thead>
+      <tbody>
+        <tr><td><strong>MET / VIOLATED</strong></td><td>该检查是否满足。MET = 满足；VIOLATED = 违例。</td><td>第一眼看这个，再看 slack 大小。</td></tr>
+        <tr><td><strong>Beginpoint / Endpoint</strong></td><td>路径起点/终点，通常是 launch FF 的 CK/Q 和 capture FF 的 D。</td><td>定位到具体 instance，回到 layout/GUI 查位置和逻辑。</td></tr>
+        <tr><td><strong>Path group</strong></td><td>路径所属分组，如 reg2reg、reg2mem、mem2reg。</td><td>判断是哪类路径；优先修内部路径。</td></tr>
+        <tr><td><strong>Capture / Launch 列</strong></td><td>两路时钟的 arrival time，对应最后一行 Arrival。</td><td>看是"数据太晚"还是"捕获时钟太早"。</td></tr>
+        <tr><td><strong>Setup</strong></td><td>Endpoint 寄存器的 setup time，由 LIB 查表得到。</td><td>固定量，不能改；但可换更低 setup 的 cell（代价大）。</td></tr>
+        <tr><td><strong>CPPR Adjustment</strong></td><td>公共时钟路径重复悲观量的修正。</td><td>让 slack 更接近真实；不是"作弊"，是去掉多算的悲观。</td></tr>
+        <tr><td><strong>Required Time</strong></td><td><code>capture arrival − setup − uncertainty + CPPR adjustment</code></td><td>讲义示例 2.92 ns。</td></tr>
+        <tr><td><strong>Data Arrival</strong></td><td><code>launch arrival + data path delay</code></td><td>讲义示例 2.486 ns。</td></tr>
+        <tr><td><strong>Slack</strong></td><td><code>Required − Arrival</code></td><td>讲义示例 +0.434 ns；正 = 满足，负 = 违例。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout note">
+    <div class="ct">CPPR 数值例子（讲义）</div>
+    <p>公共路径真实 delay 1 ns；launch 用 late derate 1.2 → 1.2 ns；capture 用 early derate 0.9 → 0.9 ns。两者被重复算成不同值，CPPR adjustment = 1.2 − 0.9 = 0.3 ns，把这部分加回 required time。</p>
+  </div>
+
+  <h3>6.6 手动修 setup：理解工具在做什么</h3>
+  <p><code>opt_design</code> 通常能自动修 timing。课堂上为了讲清原理，会手动制造/放大违例，再用 ECO 修。核心公式：<strong>cell delay 由 input transition 和 output load 决定</strong>，所以修 setup 就从这两个因素下手。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>问题</th><th>原因</th><th>修法</th></tr></thead>
+      <tbody>
+        <tr><td>Input transition 过大</td><td>前级驱动太弱（0.5X/1X），或驱动 fanout 过大</td><td>upsize 前级 buffer（如 BUFX05 → BUFX2）；若是弱逻辑单元，在其后插 buffer 来驱动负载</td></tr>
+        <tr><td>Output load 过大</td><td>一个 driver 带太多负载</td><td>拆分负载：例如 20 个 fanout 分成 4 组各 5 个，每组前插一个 buffer</td></tr>
+        <tr><td>单元本身慢</td><td>RVT 单元速度不够</td><td>VT swap：RVT → LVT，必要时适度 upsize</td></tr>
+        <tr><td>级联驱动不足</td><td>前级被加强后，它的 driver 又带不动它</td><td>同步给前一级做 VT swap / upsize，避免"头重脚轻"</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>讲义例子：U86 与 U199</h4>
+  <p>U86 是一个 2 输入 NOR，0.5X 驱动，带 3 个负载但驱动不足，自身 cell delay 达 300 ps；这又导致下游 U131 的 input transition 过大、delay 急剧增加。修法是：<strong>U86 做 RVT → LVT 的 VT swap 并适度 upsize</strong>；同时它的 driver U199（RVT inverter）也带不动加强后的 U86，所以 U199 同步做 VT swap。修完后 U199/U86/U131 的 delay 都下降，slack 提升到 <strong>0.811 ns</strong>（具体初值随 run 变化）。</p>
+
+  <pre><code><span class="c"># 进入 ECO batch mode：批量操作更快，适合多轮迭代</span>
+set_db eco_batch_mode true
+set_db eco_honor_dont_touch false
+set_db eco_honor_dont_use false
+set_db eco_check_logical_equivalence true
+
+<span class="c"># 在此执行 sizeup / vt-swap 等 ECO 操作</span>
+
+<span class="c"># 退出 batch mode，恢复保护</span>
+set_db eco_batch_mode false
+set_db eco_honor_dont_touch true
+set_db eco_honor_dont_use true
+set_db eco_check_logical_equivalence true
+
+<span class="c"># 单元改动后可能重叠/错位，必须合法化 + 局部重绕</span>
+place_detail -eco
+route_eco</code></pre>
+
+  <div class="callout warn">
+    <div class="ct">ECO 之后别忘了两件事</div>
+    <p><strong>① Legalization：</strong>upsize 后的单元可能和邻居重叠，必须 <code>place_detail -eco</code> 重新放到合法 row 上。<strong>② Route ECO：</strong>单元位置/引脚变了，原来的线可能错位，需要 <code>route_eco</code> 局部重绕，而不是全芯片重跑 route。</p>
+  </div>
+
+  <h3>6.7 手动修 hold：先确认 setup 还有余量</h3>
+  <p>Hold 违例的本质是 data path 太快，数据在 capture 沿之后仍被新数据冲掉。修法是<strong>增加 data path delay</strong>：插 buffer、size down，让数据晚一点到。但加 delay 会同时吃掉 setup margin，所以必须先检查 setup。</p>
+
+  <div class="callout hot">
+    <div class="ct">顺序不能反：先看 setup margin，再插 hold buffer</div>
+    <p>讲义例子：endpoint 的 setup slack 还有 <strong>2.483 ns</strong>，余量充足，才允许在它前面插 buffer。如果 setup 余量不够，修 hold 会制造新的 setup 违例，这个修复就是无效的。</p>
+  </div>
+
+  <p>本例中 hold slack 为 <strong>0.038 ns</strong>，data path 上没有单元，属于"太短"的典型情况。在 endpoint 前插入一个 RVT、0.5X 驱动的 buffer（BUF2），引入约 <strong>45 ps</strong> 额外 delay，hold slack 从 0.038 ns 提升到 <strong>0.082 ns</strong>，优化生效。</p>
+
+  <pre><code><span class="c"># 同样先进入 ECO batch mode</span>
+set_db eco_batch_mode true
+set_db eco_honor_dont_touch false
+set_db eco_honor_dont_use false
+set_db eco_check_logical_equivalence true
+
+<span class="c"># 在指定 endpoint 前插入 buffer（具体实例/引脚按当次设计）</span>
+
+<span class="c"># 退出 batch mode</span>
+set_db eco_batch_mode false
+set_db eco_honor_dont_touch true
+set_db eco_honor_dont_use true
+set_db eco_check_logical_equivalence true
+
+place_detail -eco
+route_eco</code></pre>
+
+  <h3>6.8 Open / Short / DRC：进 Calibre 前的最后一道关</h3>
+  <p>Timing 收敛后，还要在 Innovus 内确认没有 open、short、DRC，才能导入 Calibre 做 PV signoff。</p>
+  <ol class="steps">
+    <li><strong>先修 short / open。</strong>有 short 就删掉造成短路的物理线段，重新绕，确认能否布通。</li>
+    <li><strong>局部大量 short：</strong>说明该区域布线资源不足。先释放资源：在保证电源完整性前提下切断一小段 PG net，或把单元分散开，给工具更多 track；然后 <code>route_eco</code> 重绕。</li>
+    <li><strong>再修 DRC。</strong>跑 <code>check_drc -limit 0</code>。<code>-limit 0</code> 取消最大报告条数，让工具报全；但如果错误数量巨大，不要设 0，以免 runtime 爆炸。</li>
+    <li><strong>清 marker。</strong>执行 <code>check_drc</code> 前先删掉上一次遗留的 violation marker，避免混淆。</li>
+    <li><strong>自动重绕：</strong><code>route_eco</code> 也可以自动修复部分 DRC。</li>
+  </ol>
+
+  <div class="callout good">
+    <div class="ct">完成标准</div>
+    <p>没有 open、没有 short、没有 DRC；DRV clean；setup/hold timing clean。满足这些，Innovus 实验就完成了。最后保存设计。</p>
+  </div>
+
+  <h3>6.9 Route 阶段最容易忽略的三件事</h3>
+  <ul class="clean">
+    <li><strong>不要只看"route 跑完"。</strong>要看 congestion map、overflow、hotspot、DRC 数量和 timing summary。</li>
+    <li><strong>不要把所有问题都留给工具。</strong>工具修不动的拥塞/DRC，根因往往在 placement/floorplan；要及时回退。</li>
+    <li><strong>ECO 后必须 legalize + route_eco。</strong>否则单元重叠或线错位，会把刚修好的 timing 又破坏掉。</li>
+  </ul>
+</section>
+
+<!-- ============================================================
+     06.5 LAB5 CHIPFINISH
+     ============================================================ -->
+<section class="section" id="lab5">
+  <div class="section-head"><span class="num">06.5</span><h2>Lab5 · ChipFinish：GDS 交付前的最后一道关</h2></div>
+  <p class="lead">
+    ChipFinish 是数字后端物理实现的最后一个阶段，在 GDSII 提交（tape-out）之前完成所有物理细节的修复，
+    并导出后续光罩制作、静态时序分析（STA）和仿真验证所需的全部数据。本 Lab 对应脚本 <code>06_chipfinish.tcl</code>。
+  </p>
+
+  <h3>实验目标 <span class="tag lab4">Lab 5</span></h3>
+  <div class="grid-4">
+    <div class="mini"><div class="k">输入</div><div class="v">route db</div><div class="d">读入 <code>06_route_opt_final.enc</code></div></div>
+    <div class="mini"><div class="k">核心动作</div><div class="v">filler + 检查</div><div class="d">填充单元、PG 重连、DRC/connectivity</div></div>
+    <div class="mini"><div class="k">交付物</div><div class="v">5 类数据 + 1 类配置</div><div class="d">.v / .def.gz / .gds / .spef / report + .mmmc（分析配置）</div></div>
+    <div class="mini"><div class="k">失败标准</div><div class="v">坚决零 DRC</div><div class="d">connectivity 零违例、所有报告 clean</div></div>
+  </div>
+
+  <h3>7.1 填充单元（Filler Cells）：为什么路由完成后还要"塞空"</h3>
+  <p>Placement 结束后，标准单元行内还存在空隙。这些空隙如果不填补，会导致<strong>阱连接中断</strong>：
+  同一 row 里的所有 P-well 通过衬底接触（substrate contact）相互连接，N-well 通过 well contact 相互连接。
+  如果中间断开，衬底/阱的低电阻通路就会被切断，失去对寄生双极晶体管（parasitic BJT）的抑制能力，从而导致 <strong>latch-up</strong> 风险。</p>
+
+  <div class="callout warn">
+    <div class="ct">Latch-up 的本质</div>
+    <p>CMOS 结构里天然存在寄生 PNPN 可控硅（thyristor）。正常情况下它截止；但一旦被噪声/浪涌触发导通，
+    电源和地之间就会形成低阻通路，产生大电流，烧毁芯片。完备的阱接触网络（well contacts）能有效抑制寄生 BJT 导通，是防止 latch-up 的第一道防线。</p>
+  </div>
+
+  <div class="callout gold">
+    <div class="ct">课堂讲解：为什么要"塞满"</div>
+    <p>绕线完成后，core 区域不可能是被标准单元塞满的——必定有大量空隙。如果某个 std cell 左右上下都没有邻居，它的 N-well 和 P-substrate 就跟周围的单元断开了，处于"孤立"状态。这些孤立的阱如果没有连接，就无法获得稳定的电位偏置，latch-up 风险剧增。</p>
+    <p><strong>filler 的作用就是把这些空隙填满，让整个 chip 的 N-well 和 P-substrate 分别连成完整的一片，</strong>
+    然后由分布各处的 Tap Cell 统一接到 VDD/VSS。课堂的直观比喻："我们就是在做一个大地网——所有的 N-well 连成一片接 VDD，所有的 P-substrate 连成一片接 VSS。"</p>
+  </div>
+
+  <h4>两种 filler：Normal Filler 与 Decap Filler</h4>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>类型</th><th>结构</th><th>主要作用</th><th>附带作用</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Normal Filler</strong></td><td>M1 层 VDD/VSS 连线 + N+/P+ 扩散注入区</td><td>维持阱连续性，防止 latch-up</td><td>—</td></tr>
+        <tr><td><strong>Decap Filler</strong></td><td>MOS 电容（gate 接 VDD，source/drain 接 VSS）</td><td>在电源网上增加去耦电容，抑制动态 IR drop</td><td>同样包含 N+/P+ 扩散接触，也能辅助维持阱连续性</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h4>填充顺序与 cell 列表</h4>
+  <p><strong>先填 DECAP，后填普通 filler。</strong>填写 filler 列表时，<strong>按照 cell 尺寸从大到小排列</strong>，
+  工具会优先放置大 filler，减少插入总数量，从而缩小设计数据库尺寸。</p>
+
+  <div class="callout gold">
+    <div class="ct">课堂讲解：DECAP 优先 & 排序逻辑</div>
+    <p><strong>① 为什么 DECAP 优先？</strong>课堂上直言："既然大家都是填坑，DECAP 里面有电容（MOS gate 接 VDD、source/drain 接 VSS），能过滤电源上的噪声和 IR drop，当然应该优先放有益的东西。"DECAP = Decoupling Capacitor，每一个 DECAP cell 就是一个小型去耦电容，并联在 VDD/VSS 之间。放了 DECAP 之后，剩下的缝再用普通 filler"补满"。</p>
+    <p><strong>② 为什么从大到小排序？</strong>如果最小的 filler 排在前面，一个很大的空隙会用几十个最小尺寸 filler 去填；换成最大的 filler，可能 4 个就填满了。填充单元数量直接影响数据库大小：单元越少，db 越小，load/save 越快。</p>
+  </div>
+
+  <pre><code><span class="c"># DECAP filler（MOS 电容，先放）</span>
+set_db add_fillers_cells {FILLERC32CR9 FILLERC32CL9 FILLERC16CR9 FILLERC16CL9 FILLERC8CR9 FILLERC8CL9}
+add_fillers -prefix DECAP
+
+<span class="c"># 普通 filler（M1 VDD/VSS 连线 + 扩散注入，后放）</span>
+set_db add_fillers_cells {FILLER32AR9 FILLER32AL9 FILLER16AR9 FILLER16AL9 FILLER8AR9 FILLER8AL9 FILLER4AR9 FILLER4AL9 FILLER3AR9 FILLER3AL9 FILLER2AR9 FILLER2AL9 FILLER1AR9 FILLER1AL9}
+add_fillers -prefix FILLER
+
+<span class="c"># 验证 filler 是否正确放置</span>
+check_filler</code></pre>
+
+  <h3>7.2 填充后的"补丁"：PG 重连</h3>
+  <p>新加入的 filler cell（尤其是 DECAP）有 VDD/VSS 引脚，必须重新<strong>全局连接电源/地网络</strong>。
+  脚本使用 <code>connect_global_net</code> 命令，覆盖 PG pin 和 TieHi/TieLo 引脚：</p>
+
+  <pre><code>connect_global_net VDD -type pgpin -pin_base_name VCCK -all -verbose
+connect_global_net VDD -type pgpin -pin_base_name VDD -all -verbose
+connect_global_net VDD -type tie_hi -pin_base_name VCCK -all -verbose
+connect_global_net VSS -type pgpin -pin_base_name GNDK -all -verbose
+connect_global_net VSS -type pgpin -pin_base_name VSS -all -verbose
+connect_global_net VSS -type tie_lo -pin_base_name GNDK -all -verbose</code></pre>
+
+  <h3>7.3 最终检查：三套"大扫除"</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>检查</th><th>命令</th><th>预期结果</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Placement 合法性</strong></td><td><code>check_place</code></td><td>无未摆放 instance；所有 std cell 在 row 上、无重叠</td></tr>
+        <tr><td><strong>Floorplan 合法性</strong></td><td><code>check_floorplan</code></td><td>仅 halo warning（可忽略）；无其他错误</td></tr>
+        <tr><td><strong>Connectivity</strong></td><td><code>check_connectivity -ignore_soft_pg_connects -ignore_weak_connects -ignore_dangling_wires</code></td><td>0 违例（忽略软 PG 连接、弱连接、悬空线）</td></tr>
+        <tr><td><strong>DRC</strong></td><td><code>check_drc -limit 0</code></td><td>0 个 DRC 违例</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout note">
+    <div class="ct">课堂讲解：dangling wire 是什么，要不要修</div>
+    <p>connectivity 检查加了 <code>-ignore_dangling_wires</code> 标志。课堂上专门演示了 dangling wire 的含义：</p>
+    <p><strong>什么是 dangling wire：</strong>某段金属线从功能性连线分支出去后，末段完全是多余的——它既没有连到任何东西，长度又很短（可能跟线宽同一个量级）。这段"多余的身体节"不贡献任何功能，反而<strong>增加天线效应（antenna effect）风险</strong>，还<strong>占用布线轨道</strong>。</p>
+    <p><strong>课堂演示的修法：</strong>Innovus 有 Cut 工具（小剪刀图标）。两种模式：① <strong>Cut by Line</strong>——在 dangling 段起点画一条线，切断；② <strong>Cut by Box</strong>——画一个矩形窗口，把选中线段切断。切断后把多余那段删掉即可。现场演示：12 个 dangling violation，cut 一个变成 11 个。</p>
+    <p><strong>实际处理策略：</strong>在 PR 阶段一般可以不太管 dangling wire（加 <code>-ignore_dangling_wires</code> 忽略），因为最终 signoff 以 Calibre Antenna 检查为准。但如果布线资源紧张，dangling wire 占用了宝贵的 track，就应该修掉。</p>
+  </div>
+
+  <div class="callout hot">
+    <div class="ct">Filler 之后最常见的新问题：DECAP short</div>
+    <p>讲义明确记录：插入 filler 后，再跑 DRC 发现了 <strong>5 个新的 short</strong>，都发生在信号 net 与 DECAP cell 的 pin 之间。
+    原因是 DECAP 的 MOS 电容 gate 接 VDD、source/drain 接 VSS，其物理 pin 与周边信号走线可能产生冲突。
+    处理方式：<code>route_eco</code> 重绕一次，然后 <code>check_drc</code> 复查。</p>
+  </div>
+
+  <div class="callout gold">
+    <div class="ct">课堂演示：DECAP short 的成因与修复</div>
+    <p><strong>成因：</strong>DECAP cell 不是纯粹的 filler——它内部有实际的 MOS 器件和金属走线，也要打 via、接 VDD/VSS。原本这个位置是空的，信号线从旁边经过毫无问题；现在填了一个 DECAP，DECAP 的 VDD pin 正好跟原有的信号 via 撞在一起（"via1 跟 DECAP 上的 VDD pin 发生 overlap"），就形成了 short。</p>
+    <p><strong>课堂演示的修法：</strong>用 <code>route_eco</code> 让工具自动重绕——原来 via1 的位置被 DECAP 占了，工具就把 via1 缩回去或者换个位置，避开 DECAP pin。也可以手动<strong>删掉冲突线段</strong>，换成不冲突的 filler 类型。修完之后再跑一次 <code>check_drc -limit 0</code> 确认。</p>
+  </div>
+
+  <h4>fix_drc.tcl：自动修 DRC 的辅助脚本</h4>
+  <p>仓库里提供了 <code>fix_drc.tcl</code>：它遍历当前所有 <code>Metal_Short</code> 类型的 DRC marker，
+  提取涉及的 net，执行 <code>delete_routes -net &lt;nets&gt;</code> 删除违规走线，再 <code>route_eco</code> 重绕。
+  使用方法：确认 DRC 类型后，修改脚本中的 <code>subtype == "Metal_Short"</code> 为实际违例类型，直接 <code>source ./scripts/fix_drc.tcl</code>。</p>
+
+  <div class="callout note">
+    <div class="ct">课堂讲解：fix_drc.tcl 的工作原理</div>
+    <p>课堂解释了这个脚本的逻辑：</p>
+    <ol style="margin-left:1em;">
+      <li>从当前所有 DRC marker 中，抓出 <code>subtype</code> 匹配的违例（如 <code>Metal_Short</code>）。</li>
+      <li>从每条违例的 message 中正则提取涉及的 signal net 名字。</li>
+      <li><code>delete_routes -net &lt;nets&gt;</code> 把涉事 net 的走线删掉。</li>
+      <li><code>route_eco</code> 重绕这些 net。</li>
+    </ol>
+    <p>课堂强调：如果你有不同种类的 DRC（如 <code>Metal_Spacing</code>、<code>Via_Enclosure</code>），把脚本里的 <code>"Metal_Short"</code> 改成你 violation browser 里看到的名字，<code>source</code> 一下就行。</p>
+  </div>
+
+  <h3>7.4 报告与数据导出</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>输出</th><th>命令</th><th>用途</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Design Summary</strong></td><td><code>report_summary -no_html</code></td><td>设计全貌：面积、单元数、利用率、clock 等</td></tr>
+        <tr><td><strong>Power Report</strong></td><td><code>report_power</code></td><td>总功耗及各模块功耗分布</td></tr>
+        <tr><td><strong>Netlist</strong></td><td><code>write_netlist</code> / <code>write_netlist -include_pg -exclude_leaf_cells</code></td><td>用于仿真（普通 .v）和 LVS（含 PG 的 _pv.v）</td></tr>
+        <tr><td><strong>DEF</strong></td><td><code>write_def -netlist -floorplan -routing</code></td><td>完整物理信息，可导入 PT/其它工具</td></tr>
+        <tr><td><strong>MMMC</strong></td><td><code>write_mmmc</code></td><td>分析视图配置（库 / 约束 / RC corner / view 的绑定），<strong>不是版图数据</strong>；供 PT/Tempus 或后续 Innovus 复现同一套 setup/hold 条件</td></tr>
+        <tr><td><strong>SPEF</strong></td><td><code>extract_rc</code> → <code>write_parasitics -spef_file</code></td><td>每个 RC corner 的寄生参数文件，用于 PT/Tempus signoff</td></tr>
+        <tr><td><strong>GDS</strong></td><td><code>write_stream -map_file -merge</code></td><td>物理版图，交付 foundry 光罩制作</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout note">
+    <div class="ct">为什么版图数据之外还要导出 .mmmc？</div>
+    <p>因为 <code>.enc</code> 数据库只有 Innovus 认得；而 signoff 工具拿到的是 netlist + DEF + SPEF + GDS，它们必须知道：<strong>每个 corner 用哪套 LIB、哪份 SDC、哪份 SPEF，哪个 view 做 setup、哪个做 hold</strong>。<code>.mmmc</code> 就是这份“分析配方”——它不是版图数据，而是把多模式多 corner 的绑定关系固化下来。</p>
+    <p>以本实验的 <code>mmmc.tcl</code> 为例，它把四层信息串起来：</p>
+    <ul class="clean">
+      <li><strong>Library set：</strong><code>libs_ss</code>（RVT / LVT / MEM 的 ss 库）与 <code>libs_ff</code>（ff 库）；</li>
+      <li><strong>Operating condition：</strong><code>ss1p08v125c</code>（1.08 V / 125 °C）与 <code>ff1p32vn40c</code>（1.32 V / −40 °C）；</li>
+      <li><strong>RC corner：</strong><code>c_worst</code>（125 °C, cworst qrcTech）与 <code>c_best</code>（−40 °C, cbest qrcTech）；</li>
+      <li><strong>Analysis view：</strong><code>func_libs_ss_c_worst</code> 与 <code>func_libs_ff_c_best</code>，最后由 <code>set_analysis_view -setup ... -hold ...</code> 指定 setup 用 ss、hold 用 ff。</li>
+    </ul>
+    <p>这就是为什么 <code>outputs/</code> 里有两份 SPEF（<code>c_worst.spef</code>、<code>c_best.spef</code>）——<strong>只有 .mmmc 记录了哪份 SPEF 对应哪个 corner、哪个 view</strong>。没有它，STA 工程师只能手工猜，很容易把 setup/hold 的 corner 配反。它也是块级交付给顶层集成方的必要上下文：让顶层知道这个 block 是在什么 PVT/RC 条件下收敛的。</p>
+    <p class="small muted">注意：Calibre（DRC/LVS）不读 .mmmc；它服务的是 STA（PT/Tempus）以及后续在 Innovus 里重新打开设计、复现分析环境。</p>
+  </div>
+
+  <h4>SPEF 导出细节</h4>
+  <pre><code><span class="c"># 切到 signoff 级别的 RC 提取</span>
+set_db extract_rc_effort_level signoff
+extract_rc
+
+<span class="c"># 为每个 RC corner 写一个独立的 SPEF 文件</span>
+foreach rc_corner [get_db rc_corners .name] {
+    write_parasitics -spef_file ./outputs/$rc_corner.spef -rc_corner $rc_corner
+}</code></pre>
+
+  <h4>GDS 导出细节</h4>
+  <p>GDS 导出需要 <strong>layer map 文件</strong>（Innovus 层名 → GDS 层号）和需要合并的标准单元/macro <strong>参考 GDS</strong>。
+  本实验的 map 文件和单元 GDS 路径都在 NFS 上：</p>
+  <pre><code>set map_file "/mnt/sharefile/EE291F/tech/innovus2gds.map"
+set cell_gds [list \
+    /mnt/nfs_share/EE291F/library/gds/M31GPSC900HL055PR.gds \
+    /mnt/nfs_share/EE291F/library/gds/M31GPSC900HL055PL.gds \
+    /mnt/nfs_share/EE291F/library/gds/mem55lpw128d16sp.gds \
+]
+write_stream ./outputs/[get_db designs .name].gds \
+    -map_file ${map_file} -merge ${cell_gds}</code></pre>
+  <p class="tbl-note">用 <code>-merge</code> 把标准单元和 SRAM 的 reference GDS 一起合并到设计 GDS 中，交付一个完整的版图文件。</p>
+
+  <div class="callout gold">
+    <div class="ct">课堂讲解：导出的文件分别拿去干什么</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>文件</th><th>课堂说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>.v</code>（普通）</td><td>用于后仿（post-simulation）：给仿真器读的标准 Verilog 网表，只含逻辑连接。</td></tr>
+          <tr><td><code>_pv.v</code>（含 PG）</td><td>用于 LVS（Layout vs Schematic）：必须带上 power/ground 网表信息和端口（<code>-include_pg</code>），但要把 filler/decap 这类不含器件的 physical-only cell 排除（<code>-exclude_leaf_cells</code>）。课堂补充："这些 filler 在版图里没有实际 device，如果写进 LVS 网表，Calibre 会报错，所以必须 exclude。"</td></tr>
+          <tr><td><code>.def.gz</code></td><td>完整物理信息（含 netlist、floorplan、routing），压缩格式。可导入 PT/Tempus 或其他 PR 工具。</td></tr>
+          <tr><td><code>.mmmc</code></td><td>多模式多 corner 配置快照，记录当前设计使用的所有 analysis view，后续工具可直接 source。</td></tr>
+          <tr><td><code>.spef</code>（×2）</td><td>每个 RC corner 一份。SPEF = Standard Parasitic Exchange Format，包含每条 net 的 R/C 寄生参数。PT 或 Tempus 用它来做 signoff STA。课堂说明："为了简单，我们直接在 Innovus 里抽 SPEF（<code>extract_rc</code>）；在更严格的项目流程中，SPEF 应该由独立的寄生提取工具（如 QRC/Quantus）来出。"</td></tr>
+          <tr><td><code>.gds</code></td><td>物理版图。课堂演示了如何用 <span class="kbd">Shift</span>+<span class="kbd">F</span> 展开版图层次：顶层默认只显示金属走线；按 Shift+F 后，SRAM 和标准单元的底层 GDS（Poly、Active 等）也全部显示出来。这是检查 GDS 是否正确 merge 的直观方法。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>课堂最后强调：GDS 就是拿去流片的、最终交付的数据。做完 ChipFinish 之后，Innovus 的任务就结束了，接下来进入独立签核流程——Calibre 做 DRC/LVS，PT/Tempus 做 STA。</p>
+  </div>
+
+  <h3>7.5 完成标准与最终保存</h3>
+  <ul class="clean">
+    <li><strong>Filler 已加入：</strong>DECAP 在前、普通 filler 在后；<code>check_filler</code> 通过。</li>
+    <li><strong>PG 已重连：</strong>所有 VDD/VSS 引脚（含 filler 的新 pin）已全局连接。</li>
+    <li><strong>placement / floorplan 检查通过。</strong></li>
+    <li><strong>DRC clean：</strong>无 short/open/DRC 违例（如有，先修再复查）。</li>
+    <li><strong>Connectivity clean：</strong>无未连接 net（忽略弱/软连接和悬空线）。</li>
+    <li><strong>全部报告文件生成：</strong>summary、power、DRC、connectivity。</li>
+    <li><strong>全部输出文件生成：</strong>netlist、DEF、MMMC、SPEF×2、GDS。</li>
+    <li><strong>数据库已保存：</strong><code>dbs/07_final.enc</code>（期末项目交付使用）。</li>
+  </ul>
+
+  <div class="callout good">
+    <div class="ct">ChipFinish 完成标志</div>
+    <p>所有的最终检查和文件导出全部通过。设计已"frozen"：这一版 GDS 就是送去流片的版本。从这里开始进入独立的 PV（Calibre DRC/LVS）和 STA（PT/Tempus）签核流程。</p>
+  </div>
+
+  <h3>7.6 六步流程全景（含 Lab5）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>阶段</th><th>脚本</th><th>读取</th><th>写入</th></tr></thead>
+      <tbody>
+        <tr><td>init</td><td><code>01_init.tcl</code></td><td>LEF、MMMC、netlist</td><td><code>01_init.enc</code></td></tr>
+        <tr><td>floorplan + PG</td><td><code>02_floorplan_pg.tcl</code></td><td><code>01_init.enc</code>、<code>fp.def</code></td><td><code>02_floorplan_pg.enc</code></td></tr>
+        <tr><td>place</td><td><code>03_place.tcl</code></td><td><code>02_floorplan_pg.enc</code></td><td><code>03_place.enc</code></td></tr>
+        <tr><td>CTS</td><td><code>04_cts.tcl</code></td><td><code>03_place.enc</code></td><td><code>04_cts.enc</code>、<code>04_post_cts_hold.enc</code></td></tr>
+        <tr><td>route + opt</td><td><code>05_route_opt.tcl</code></td><td><code>04_post_cts_hold.enc</code></td><td><code>06_route_opt_final.enc</code></td></tr>
+        <tr><td><strong>ChipFinish</strong></td><td><code>06_chipfinish.tcl</code></td><td><code>06_route_opt_final.enc</code></td><td><code>07_final.enc</code>、<code>outputs/</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">注意：<code>05_route_opt.tcl</code> 写的数据库叫 <code>06_route_opt_final.enc</code>，文件名比阶段编号快一拍。完成 ChipFinish 后进入独立签核：Calibre（DRC/LVS）和 PT/Tempus（STA）。</p>
+
+  <h3>7.7 Makefile 快捷运行</h3>
+  <pre><code>make chipfinish     <span class="c"># 执行 06_chipfinish.tcl</span>
+
+<span class="c"># 如果想从某个阶段开始重跑（例如从 placement 重来）：</span>
+rm -f place_opt cts route_opt chipfinish
+make place_opt</code></pre>
+
+  <h3>7.8 uncertainty 演变全表（含 signoff）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>阶段</th><th>setup uncertainty</th><th>hold uncertainty</th></tr></thead>
+      <tbody>
+        <tr><td>Placement</td><td>0.45 ns</td><td>0.05 ns</td></tr>
+        <tr><td>CTS</td><td>0.30 ns</td><td>0.05 ns</td></tr>
+        <tr><td>Route</td><td>0.15 ns</td><td>0.04 ns</td></tr>
+        <tr><td><strong>Signoff (PT)</strong></td><td>以 PT 配置为准（通常更小）</td><td>以 PT 配置为准</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">注意 Route 端 setup 收 0.15 ns，hold 收 0.04 ns。收这么紧是为了给 PT signoff 留下的 margin 尽量小，同时又保留一定的工具相关性容差。</p>
+</section>
+
+<!-- ============================================================
+     07 CROSS
+     ============================================================ -->
+<section class="section" id="cross">
+  <div class="section-head"><span class="num">07</span><h2>横贯主题：把四个实验连成一套方法</h2></div>
+  <p class="lead">
+    讲义给的是步骤，课堂录音补充的是"为什么"。这一节把反复出现的概念、指标、修复顺序和回退判断集中起来，
+    作为四个 Lab 之间的"黏合剂"。
+  </p>
+
+  <h3>7.1 课堂录音里反复强调的十件事</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>主题</th><th>要点</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>工作循环</td><td>每个阶段都是"设置 → 执行 → 读 log/QoR → 优化或回退"。PR 很少一把跑通，第一版跑完再改脚本是常态。</td></tr>
+        <tr><td>2</td><td>CTS 三目标</td><td>latency 尽量小、skew 尽量小、common path 尽量长；三者共同决定时钟树质量。</td></tr>
+        <tr><td>3</td><td>target skew 不设 0</td><td>设 0 会让工具在短区域反复垫 buffer，把整棵树拖长；设一个可接受的 100–200 ps 更合理。</td></tr>
+        <tr><td>4</td><td>inverter + LVT</td><td>inverter 省面积/功耗、改善占空比；LVT 速度快，leakage 代价在时钟树上可接受。</td></tr>
+        <tr><td>5</td><td>NDR 分层</td><td>top/trunk/leaf 分级用 2W2S、1W2S；不要全树最激进，否则浪费布线资源。</td></tr>
+        <tr><td>6</td><td>uncertainty 演进</td><td>前期信息少留大 margin；CTS 后有真实时钟可收；route 后只剩制造/工具相关性 margin；最终以 PT signoff 为准。</td></tr>
+        <tr><td>7</td><td>人工看最长 clock path</td><td>最长路径若在 SRAM 缝里绕圈，说明 floorplan/通道有问题；不要只在 CTS 里硬压 skew。</td></tr>
+        <tr><td>8</td><td>修复顺序</td><td>DRV（transition）→ setup → hold；hold 修复不能牺牲 setup margin。</td></tr>
+        <tr><td>9</td><td>ECO 三件套</td><td>进 batch mode → 改 cell/插 buffer → 退出 → <code>place_detail -eco</code> + <code>route_eco</code>。</td></tr>
+        <tr><td>10</td><td>回退能力</td><td>route 拥塞/大量 DRC 的根因常在 placement/floorplan；会回退比会硬修更重要。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>7.2 Uncertainty 的演进：为什么每一步都要调</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>阶段</th><th>时钟模型</th><th>uncertainty 主要包含</th><th>处理策略</th></tr></thead>
+      <tbody>
+        <tr><td>Placement 前 / 中</td><td>理想时钟</td><td>clock skew、jitter、模型误差、margin</td><td>留足 guardband，保证前期优化不要把余量吃光</td></tr>
+        <tr><td>CTS 前</td><td>理想时钟</td><td>同上，仍无真实时钟树</td><td>用较大 uncertainty 做 place_opt</td></tr>
+        <tr><td>CTS 后</td><td>真实 clock tree</td><td>skew/jitter 的大部分已被真实树体现；保留 jitter 与 margin</td><td>可适当收紧，给 route 留空间</td></tr>
+        <tr><td>Route 后</td><td>真实时钟 + 真实 RC</td><td>主要是制造波动、工具相关性 margin</td><td>进一步收紧；最终 signoff 由 PT 决定</td></tr>
+        <tr><td>Signoff（PT）</td><td>signoff RC / 多 corner</td><td>最终签核 margin</td><td>以 PT 结果为准，不直接用 Innovus 数字签核</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout note">
+    <div class="ct">一句话</div>
+    <p>uncertainty 是"对未知的保险"。前面未知多，保费高；后面信息多，保费降。但不能降到 0，因为制造波动和工具差异永远存在。</p>
+  </div>
+
+  <h3>7.3 DRV 与 DRC：两套完全不同的"违例"</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>维度</th><th>DRV（Design Rule Violation）</th><th>DRC（Design Rule Check）</th></tr></thead>
+      <tbody>
+        <tr><td>层面</td><td>电学/时序层面</td><td>制造/几何层面</td></tr>
+        <tr><td>典型项</td><td>max transition、max capacitance、max fanout、max wire length</td><td>metal spacing、width、via enclosure、density、antenna</td></tr>
+        <tr><td>根因</td><td>driver 驱动能力不足、负载过大</td><td>几何不满足工艺规则、绕线资源不足</td></tr>
+        <tr><td>修法</td><td>upsize、buffer、split fanout、VT swap</td><td>route_eco、删线段重绕、释放布线资源、改 floorplan</td></tr>
+        <tr><td>检查命令</td><td><code>time_design</code> / report 中的 DRV 部分</td><td><code>check_drc</code>（route 后）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>7.4 QoR 仪表盘：每个数字该问什么</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>指标</th><th>含义</th><th>看到它要问</th></tr></thead>
+      <tbody>
+        <tr><td><strong>WNS</strong></td><td>最差路径的负 slack</td><td>是正的吗？负多少？几十 ps 还是几百 ps？</td></tr>
+        <tr><td><strong>TNS</strong></td><td>所有负 slack 之和</td><td>违例是"一条"还是"一片"？</td></tr>
+        <tr><td><strong>Density</strong></td><td>单元占用面积 / core 面积</td><td>还有布线余量吗？是否局部过高？</td></tr>
+        <tr><td><strong>Overflow</strong></td><td>布线资源溢出量</td><td>是否为 0？非零说明 route 有风险。</td></tr>
+        <tr><td><strong>Hotspot</strong></td><td>局部拥塞热点</td><td>集中在哪？是否和 macro 通道/高 fanout 有关？</td></tr>
+        <tr><td><strong>DRV count</strong></td><td>transition/cap/fanout 违例数</td><td>是否 clean？没清会导致 timing 不可信。</td></tr>
+        <tr><td><strong>Latency / Skew</strong></td><td>时钟树绝对延迟 / 相对偏差</td><td>是否在合理范围？最长路径是否有异常绕行？</td></tr>
+        <tr><td><strong>Slack</strong></td><td>单条路径的余量</td><td>Required 和 Arrival 各是多少？差在哪一段？</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>7.5 修不动时的决策树</h3>
+  <ol class="steps">
+    <li><strong>先分类：</strong>是 DRV、setup、hold、DRC/short/open，还是 congestion？不同类型修法完全不同。</li>
+    <li><strong>DRV / transition：</strong>upsize driver → 插 buffer → 拆 fanout → VT swap；先让 transition 干净，再谈 setup/hold。</li>
+    <li><strong>Setup：</strong>看 data path 哪一级 delay 最大；降 data delay（upsize/VT swap/restructure）或增 capture time（useful skew）。</li>
+    <li><strong>Hold：</strong>先确认 setup margin 足够；再插 buffer / size down 增加 data delay。</li>
+    <li><strong>DRC / short / open：</strong>route_eco；局部大量 short 先释放布线资源（切 PG、分散单元），再重绕。</li>
+    <li><strong>Congestion：</strong>回 placement：partial blockage、降低局部密度、调整 macro 通道；必要时回 floorplan。</li>
+    <li><strong>仍不可修：</strong>检查约束是否过紧、SDC 是否合理、MMMC corner 是否选错；不要用工具硬扛一个错误目标。</li>
+  </ol>
+
+  <h3>7.6 什么时候应该回退</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>现象</th><th>大概率根因</th><th>回退到</th></tr></thead>
+      <tbody>
+        <tr><td>局部 overflow 很高、hotspot 集中</td><td>单元堆在同一区域、macro 通道太窄</td><td>Placement：加 partial blockage / 分散单元</td></tr>
+        <tr><td>大量 short、route_eco 修不完</td><td>该区域布线资源不足</td><td>Placement / Floorplan：释放资源、调 macro</td></tr>
+        <tr><td>最长 clock path 在两个 SRAM 之间绕圈</td><td>SRAM 间距/通道不合理</td><td>Floorplan：调整 SRAM 位置或间距</td></tr>
+        <tr><td>WNS 几百 ps、多条路径同时差</td><td>约束过紧、floorplan 不合理、逻辑结构问题</td><td>先查约束/MMMC，再回 placement</td></tr>
+        <tr><td>density 很高但 core 还有空间</td><td>利用率分布不均</td><td>Placement：调整密度/blockage</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============================================================
+     08 COMMANDS
+     ============================================================ -->
+<section class="section" id="commands">
+  <div class="section-head"><span class="num">08</span><h2>命令速查：按阶段分组</h2></div>
+  <p class="lead">
+    下面是材料中明确出现、或四个 Lab 脚本对应的核心命令。完整参数、变量名、文件路径以
+    <code>01_init.tcl</code>–<code>05_route_opt.tcl</code> 为准；不同 Innovus 版本/脚本风格可能略有差异。
+  </p>
+
+  <h3>启动与数据库</h3>
+  <pre><code><span class="c"># 启动 Stylus Innovus，指定 log 与脚本</span>
+innovus -stylus -log ./logs/03_place -files ./scripts/03_place.tcl -cpus 16
+
+<span class="c"># 也可以用 Makefile 目标一键跑</span>
+make init_design
+make floorplan
+make place_opt
+make cts
+make route_opt
+
+<span class="c"># 读回上一阶段数据库（路径按实际 db 文件名）</span>
+read_db ./dbs/02_floorplan_pg.db
+
+<span class="c"># Floorplan 重跑时读 DEF，跳过重复摆放</span>
+read_def ./dbs/floorplan.def</code></pre>
+
+  <h3>Placement</h3>
+  <pre><code><span class="c"># 流程与工艺</span>
+set_db design_process_node 55
+set_db design_flow_effort standard
+set_db design_cong_effort medium
+set_db design_power_effort none
+set_db design_early_clock_flow false
+
+<span class="c"># 优化相关</span>
+set_db opt_max_length 200
+set_db opt_skew timing
+
+<span class="c"># 执行 placement + 优化</span>
+place_opt_design</code></pre>
+
+  <h3>CTS 与 post-CTS</h3>
+  <pre><code><span class="c"># 生成 clock tree spec（可导出后手动修改）</span>
+create_clock_tree_spec
+
+<span class="c"># 建时钟树 + 优化</span>
+clock_opt_design
+
+<span class="c"># post-CTS 优化：先 DRV，再 setup，最后 hold</span>
+opt_design -post_cts
+
+<span class="c"># 打开 Clock Tree Debugger</span>
+gui_ctd_open</code></pre>
+
+  <h3>Route 与 post-route</h3>
+  <pre><code><span class="c"># 全局 + 详细绕线 + search &amp; repair</span>
+route_design
+
+<span class="c"># post-route 优化：setup / hold 分轮做</span>
+opt_design -post_route -setup
+opt_design -post_route -hold
+
+<span class="c"># 生成最终 timing 结果</span>
+time_design</code></pre>
+  <p class="tbl-note">Route 相关命令的具体选项以 <code>05_route_opt.tcl</code> 为准；课堂强调"先 DRV/setup，再 hold"。</p>
+
+  <h3>ECO 修复</h3>
+  <pre><code><span class="c"># 进入 ECO batch mode</span>
+set_db eco_batch_mode true
+set_db eco_honor_dont_touch false
+set_db eco_honor_dont_use false
+set_db eco_check_logical_equivalence true
+
+<span class="c"># …… 执行 sizeup / vt-swap / insert buffer 等 ……</span>
+
+<span class="c"># 退出 batch mode</span>
+set_db eco_batch_mode false
+set_db eco_honor_dont_touch true
+set_db eco_honor_dont_use true
+set_db eco_check_logical_equivalence true
+
+<span class="c"># 合法化 + 局部重绕（ECO 后必做）</span>
+place_detail -eco
+route_eco</code></pre>
+
+  <h3>检查与 GUI</h3>
+  <pre><code><span class="c"># DRC 全量报告；错误很多时不要用 -limit 0，避免 runtime 过大</span>
+check_drc -limit 0
+
+<span class="c"># 选中对象（GUI 等价操作）</span>
+select_obj &lt;object&gt;</code></pre>
+
+  <h3>ChipFinish（终检与导出）</h3>
+  <pre><code><span class="c"># Filler（先 DECAP 后普通，按尺寸降序排列）</span>
+set_db add_fillers_cells {FILLERC32CR9 FILLERC32CL9 FILLERC16CR9 ...}
+add_fillers -prefix DECAP
+set_db add_fillers_cells {FILLER32AR9 FILLER32AL9 ... FILLER1AR9}
+add_fillers -prefix FILLER
+check_filler
+
+<span class="c"># PG 重连</span>
+connect_global_net VDD -type pgpin -pin_base_name VCCK -all -verbose
+connect_global_net VSS -type pgpin -pin_base_name GNDK -all -verbose
+
+<span class="c"># 最终检查</span>
+check_place &gt; ./rpt/check_place.rpt
+check_floorplan &gt; ./rpt/check_floorplan.rpt
+check_connectivity -ignore_soft_pg_connects -ignore_weak_connects -ignore_dangling_wires
+check_drc -limit 0
+
+<span class="c"># 报告</span>
+report_summary -no_html -out_file ./rpt/final_design_summary.rpt
+report_power -out_file ./rpt/final_power.rpt
+
+<span class="c"># 导出（netlist / DEF / MMMC）</span>
+write_netlist ./outputs/[get_db designs .name].v
+write_netlist ./outputs/[get_db designs .name]_pv.v -include_pg -exclude_leaf_cells
+write_def ./outputs/[get_db designs .name].def.gz -netlist -floorplan -routing
+write_mmmc &gt; ./outputs/[get_db designs .name].mmmc
+
+<span class="c"># SPEF（signoff RC effort）</span>
+set_db extract_rc_effort_level signoff
+extract_rc
+foreach rc_corner [get_db rc_corners .name] {
+    write_parasitics -spef_file ./outputs/$rc_corner.spef -rc_corner $rc_corner
+}
+
+<span class="c"># GDS（layer map + merge cell gds）</span>
+write_stream ./outputs/[get_db designs .name].gds -map_file ${map_file} -merge ${cell_gds}
+
+<span class="c"># 保存</span>
+write_db ./dbs/07_final.enc</code></pre>
+
+  <div class="callout warn">
+    <div class="ct">命令使用提醒</div>
+    <p>不要只背命令。每条 <code>set_db</code> 背后都是一个工程判断：effort 选多大、fanout 上限多少、skew 目标多少、uncertainty 收多紧。命令只是把判断写进脚本。</p>
+  </div>
+</section>
+
+<!-- ============================================================
+     09 QA
+     ============================================================ -->
+<section class="section" id="qa">
+  <div class="section-head"><span class="num">09</span><h2>高频问答：把"知道"变成"讲得清"</h2></div>
+  <p class="lead">这些问题覆盖课堂反复强调的概念，也对应常见的面试/答辩问法。建议先自己回答，再展开对照。</p>
+
+  <h3>时钟与时序</h3>
+  <details class="qa"><summary>Latency 和 skew 的区别？ <span class="tag hot">高频</span></summary><div class="a">
+    <p><strong>Latency</strong> 是从 clock source 到某个 sink 的绝对传播时间；<strong>skew</strong> 是两条路径到达时间的相对差，<code>T_capture − T_launch</code>。latency 关心"整体多快"，skew 关心"彼此差多少"。</p>
+  </div></details>
+
+  <details class="qa"><summary>为什么 common path 越长越好？</summary><div class="a">
+    <p>common path 是同一段物理电路，多条路径共享它。共享段越长，各路径受到的同向变化越多，差值（skew）越小，对 OCV/variation 越不敏感；同时公共段可以复用驱动，减少时钟单元数量。</p>
+  </div></details>
+
+  <details class="qa"><summary>Skew group 是什么？不相关的时钟要不要做平？</summary><div class="a">
+    <p>每个 clock source 驱动的时钟网络是一个 skew group。只有同一 group 内、或存在 timing path 的相关时钟之间才需要控制 skew；完全不相关的时钟没有时序路径，强行做平只会浪费资源。</p>
+  </div></details>
+
+  <details class="qa"><summary>Useful skew 的原理？ <span class="tag hot">高频</span></summary><div class="a">
+    <p>故意打破 zero skew：推迟 capture clock 或提前 launch clock，把时序预算从宽松路径"借"给 critical path。本质是 slack 的再分配。借过头会把另一条路径变成新的 critical path，所以要克制。</p>
+  </div></details>
+
+  <details class="qa"><summary>OCV 是什么？derate 怎么用？</summary><div class="a">
+    <p>OCV 描述同一芯片内 PVT 波动导致的延迟差异。STA 时给 launch 路径乘大于 1 的 late derate（变慢），给 capture 路径乘小于 1 的 early derate（变快），使 setup/hold 检查更悲观，覆盖制造波动。</p>
+  </div></details>
+
+  <details class="qa"><summary>CPPR 解决什么问题？ <span class="tag hot">高频</span></summary><div class="a">
+    <p>公共时钟路径是同一段物理电路，不可能同时被当作"慢 1.2 倍"和"快 0.9 倍"。OCV 分别 derate 会重复计算悲观量；CPPR 把这段公共路径多算的差值扣掉，让 slack 更接近真实。</p>
+  </div></details>
+
+  <details class="qa"><summary>Uncertainty 为什么每个阶段都要调？</summary><div class="a">
+    <p>前期没有真实时钟/RC，未知多，需要较大 margin；CTS 后有真实 clock tree，可去掉 skew 相关余量；route 后有真实 RC，只剩制造与工具相关性 margin。逐步收紧，既不过度悲观，也不漏掉风险。</p>
+  </div></details>
+
+  <details class="qa"><summary>DRV 和 DRC 有什么区别？</summary><div class="a">
+    <p>DRV 是电学/时序层面的违例（transition、capacitance、fanout、wire length），靠 sizing/buffer 修；DRC 是制造/几何层面的规则（spacing、width、via enclosure），靠绕线/ECO 修。两者都要在 signoff 前 clean。</p>
+  </div></details>
+
+  <details class="qa"><summary>WNS 和 TNS 分别是什么？</summary><div class="a">
+    <p>WNS（Worst Negative Slack）是最差路径的负 slack；TNS（Total Negative Slack）是所有违例路径负 slack 之和。WNS 看"最差有多差"，TNS 看"违例有多大片"。</p>
+  </div></details>
+
+  <details class="qa"><summary>Density 和 overflow 怎么看？</summary><div class="a">
+    <p>density 是单元占用面积比例，过高会压缩布线空间；overflow 是布线资源溢出量，非零说明局部资源不够。两者要结合 hotspot 一起看：density 不高但局部 overflow 高，说明分布不均。</p>
+  </div></details>
+
+  <h3>文件与物理概念</h3>
+  <details class="qa"><summary>LEF 和 LIB 的区别？ <span class="tag hot">高频</span></summary><div class="a">
+    <p>LEF 是物理抽象：尺寸、pin 位置/层、blockage、工艺层规则；LIB 是时序/功耗视图：PVT 下的 delay、transition、setup/hold、leakage/internal power。前者告诉工具"怎么放怎么连"，后者告诉工具"多快多耗电"。</p>
+  </div></details>
+
+  <details class="qa"><summary>Tech LEF 和 Cell/Macro LEF 分别定义什么？</summary><div class="a">
+    <p>Tech LEF 定义工艺：金属层数、线宽/间距、via、routing track；Cell/Macro LEF 定义每个单元的尺寸、pin 所在层与坐标、内部 blockage。</p>
+  </div></details>
+
+  <details class="qa"><summary>DEF 有什么用？为什么说它跨工具？</summary><div class="a">
+    <p>DEF 记录 floorplan 尺寸、macro/pin 坐标等物理信息。格式是业界通用的，可导入 ICC2 等其他工具；重跑 flow 时可 <code>read_def</code> 跳过重复 floorplan。</p>
+  </div></details>
+
+  <details class="qa"><summary>MMMC 是什么？为什么要多 corner？</summary><div class="a">
+    <p>Multi-Mode Multi-Corner：多个工作模式（功能/测试/低功耗等）× 多个工艺 corner（SS/TT/FF 等）的组合。先进节点需要覆盖的 corner 越来越多，所有验证都要在 MMMC 环境下做，避免某个 corner 漏检。</p>
+  </div></details>
+
+  <details class="qa"><summary>Halo 和 placement blockage 的区别？</summary><div class="a">
+    <p>halo 是 macro 自带的保护圈，会跟着 macro 移动，主要用于保护 macro、避免 DRC；placement blockage 是固定在某个区域的禁放区，不随 macro 移动，用于全局/局部密度控制。</p>
+  </div></details>
+
+  <details class="qa"><summary>Hard / soft / partial blockage 分别允许放什么？</summary><div class="a">
+    <p>hard：什么标准单元都不能放；soft：优化时只允许 buffer/inverter；partial：什么都能放，但密度受用户设定比例限制。</p>
+  </div></details>
+
+  <details class="qa"><summary>Tap cell 的作用？为什么先进节点需要单独插？</summary><div class="a">
+    <p>tap cell 给衬底/阱提供稳定电位，连到 VDD/VSS，防止 latch-up 等问题。先进节点为了 PPA 把标准单元做得很精简，tap 结构被拆出来，需要按 foundry 规定的最大间距规则插入，做到全覆盖。</p>
+  </div></details>
+
+  <details class="qa"><summary>Tie cell 的作用？为什么不能把 gate 直接接电源/地？</summary><div class="a">
+    <p>栅氧化层很薄，直接接 VDD/VSS 有击穿风险。TieHigh/TieLow 提供高/低电位，同时有驱动能力，所以要限制 fanout 和最大插入距离。</p>
+  </div></details>
+
+  <details class="qa"><summary>Don’t-use cell 是什么？为什么要预留？</summary><div class="a">
+    <p>项目预定义的不希望被普通优化使用的单元：有的是特殊阶段专用（如 clock cell），有的是尺寸过大、容易引起 EM 问题。提前读入 don’t-use 约束，避免工具在 placement/opt 时误用。</p>
+  </div></details>
+
+  <details class="qa"><summary>为什么 M1 不能直接连到 M6？</summary><div class="a">
+    <p>如果在某一点把 M1 直连到 M6，该位置所有金属层都被 via/金属占用，形成局部"柱子"，严重挤占布线资源，导致后续信号线绕不开。所以建 M6 条纹时限制自动 via 只到 M4，再逐层连接。</p>
+  </div></details>
+
+  <h3>CTS 与 Route</h3>
+  <details class="qa"><summary>为什么 CTS 更倾向 inverter 而不是 buffer？ <span class="tag hot">高频</span></summary><div class="a">
+    <p>① inverter 只要 2 个晶体管，buffer 要 4 个；输入电容和内部寄生约减半，面积/动态功耗显著下降。② inverter 链高低交替翻转，能自然补偿占空比失真；buffer 的 NMOS/PMOS 不对称会逐级累积。inverter 需成对使用。</p>
+  </div></details>
+
+  <details class="qa"><summary>为什么 clock tree 用 LVT？</summary><div class="a">
+    <p>LVT 速度最快，能让时钟尽快到达 sink；leakage 虽大，但 clock tree 只占局部、且是关键路径，代价可接受。驱动尺寸选 X6–X16 的中等偏大档，兼顾速度与 EM。</p>
+  </div></details>
+
+  <details class="qa"><summary>为什么时钟线要用 NDR 2W2S？ <span class="tag hot">高频</span></summary><div class="a">
+    <p>默认最小线宽/间距虽然最省资源，但线宽小导致 R 大、RC delay 大；间距小导致耦合电容大、串扰风险高。2W2S（双倍线宽 + 双倍间距）降低 RC 和噪声，代价是占用更多布线资源，所以要按 top/trunk/leaf 分级使用。</p>
+  </div></details>
+
+  <details class="qa"><summary>Target skew 为什么不设 0？</summary><div class="a">
+    <p>设 0 会让工具为了让所有 sink 完全等长而在短区域反复垫 buffer，整棵树被最差路径拖长，面积/功耗/latency 变差。设一个可接受的 100–200 ps 目标，最终以 timing 收敛为准。</p>
+  </div></details>
+
+  <details class="qa"><summary>Max fanout 16，遇到 18 个负载怎么办？</summary><div class="a">
+    <p>分级：先让一个 buffer 推 2 个中间 buffer，再由它们分担 18 个负载（如各 9 个）；或分 3 组各 6 个。核心是把大 fanout 拆成多级小 fanout，保证每级 transition/delay 可控。</p>
+  </div></details>
+
+  <details class="qa"><summary>Post-CTS 为什么还要优化？</summary><div class="a">
+    <p>CTS 前 clock 是理想的；插入大量 buffer/inverter 后，真实延迟和负载改变，DRV、setup、hold 都可能恶化。所以要在 post-CTS 重新修 DRV、setup、hold。</p>
+  </div></details>
+
+  <details class="qa"><summary>最长 clock path 异常说明什么？</summary><div class="a">
+    <p>如果最长路径在 SRAM 之间的窄缝里反复绕圈，说明 macro 摆放/通道不合理，线被迫绕远。它会把整棵树的 skew 目标拖坏，应该回 floorplan/placement 调整，而不是只在 CTS 硬压。</p>
+  </div></details>
+
+  <details class="qa"><summary>Routing flow 分哪三步？</summary><div class="a">
+    <p>① global route：gcell 网格上估算资源/需求，做全局分配；② detail route：在每层实际 track 上完成几何走线；③ search &amp; repair：搜索可调整路径，修 DRC/short/open，迭代到收敛。</p>
+  </div></details>
+
+  <details class="qa"><summary>Routing track 和 preferred direction 是什么？</summary><div class="a">
+    <p>tech LEF 给每层定义优先方向和 pitch（min width + min space）。工具让金属中心落在 track 上；通常奇数层水平、偶数层垂直（以 PDK 为准），相邻层交替便于换层。</p>
+  </div></details>
+
+  <details class="qa"><summary>修 setup 有哪些方法？ <span class="tag hot">高频</span></summary><div class="a">
+    <p>cell delay 由 input transition 和 output load 决定。可 upsize driver、在弱逻辑后插 buffer、拆分大 fanout、做 VT swap（RVT→LVT）；也可用 useful skew 调整 capture/launch 时钟。先找 delay 最大的那一级，再对症下药。</p>
+  </div></details>
+
+  <details class="qa"><summary>修 hold 为什么先看 setup margin？ <span class="tag hot">高频</span></summary><div class="a">
+    <p>修 hold 要增加 data path delay（插 buffer / size down），这会同时吃掉 setup 余量。如果 setup margin 不够，修完 hold 会制造新的 setup 违例，修复无效。所以必须先确认 setup 还有足够余量。</p>
+  </div></details>
+
+  <details class="qa"><summary>为什么先修 DRV，再修 setup/hold？</summary><div class="a">
+    <p>transition/capacitance/fanout 有问题时，cell delay 计算和时序结果都不可信；先让 DRV clean，setup/hold 的修复才有意义。而且很多 setup 问题的根因就是 transition 过大。</p>
+  </div></details>
+
+  <details class="qa"><summary>Placement 后的 short 为什么可以忽略？</summary><div class="a">
+    <p>那是工具内部 global route 估算出来的走线，不是最终真实几何。此时报告的 short 是假违例；真正要看的 short 在 route 之后。</p>
+  </div></details>
+
+  <details class="qa"><summary>ECO 后为什么要 legalize + route_eco？</summary><div class="a">
+    <p>upsize/插 buffer 后单元可能重叠、pin 位置改变，原来的线可能错位。必须 <code>place_detail -eco</code> 把单元放回合法 row，再用 <code>route_eco</code> 局部重绕，否则会引入新的 DRC/时序问题。</p>
+  </div></details>
+
+  <details class="qa"><summary>什么时候应该回退到上一阶段？</summary><div class="a">
+    <p>局部 overflow/hotspot 很高、大量 short 修不完、最长 clock path 异常绕行、WNS 几百 ps 且多条路径同时差——这些根因常在 placement/floorplan。继续在 route/CTS 硬修往往事倍功半，应该回退调整 macro、blockage、密度或约束。</p>
+  </div></details>
+</section>
+
+<!-- ============================================================
+     10 CHECKLIST
+     ============================================================ -->
+<section class="section" id="checklist">
+  <div class="section-head"><span class="num">10</span><h2>实验检查清单</h2></div>
+  <p class="lead">每完成一个 Lab，按下面逐项打勾。勾选状态会保存在浏览器本地；换浏览器/清缓存会重置。</p>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4 style="margin-top:0">Lab1 · Floorplan <span class="tag lab1">Lab 1</span></h4>
+      <label class="check"><input type="checkbox" data-key="l1-1"><span>网表、Tech LEF、cell/macro LEF、MMMC 全部读入成功</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-2"><span>die 125.84 × 95 µm，core 内缩 3.64 / 3.6 µm</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-3"><span>SRAM 放左下、flip X 使 pin 朝上、已 fix</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-4"><span>input pin 在左（M3）、output pin 在右，全部 fix</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-5"><span>SRAM halo = 3 / 0 / 3 / 5（左/下/右/上）</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-6"><span>don’t-use 约束已读入</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-7"><span>tap cell 已按规则插入、全覆盖</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-8"><span>M6 垂直 / M5 水平 / M4 垂直 / M1 rail 电源网络完成</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-9"><span>M1 未直连 M6；M4 未铺到 SRAM 上方</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-10"><span><code>check_drc</code> = 0（M4 short 已修）</span></label>
+      <label class="check"><input type="checkbox" data-key="l1-11"><span>floorplan DEF 已导出、db 已保存</span></label>
+    </div>
+
+    <div class="card">
+      <h4 style="margin-top:0">Lab2 · Placement <span class="tag lab2">Lab 2</span></h4>
+      <label class="check"><input type="checkbox" data-key="l2-1"><span>已恢复 floorplan db</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-2"><span>DRV/fanout/uncertainty 已设置</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-3"><span>process node 55、flow effort、congestion effort 已设置</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-4"><span>opt_max_length / opt_skew 已设置</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-5"><span>OCV/CPPR、delay calc、path group 已配置</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-6"><span><code>place_opt_design</code> 完成</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-7"><span>tie cell 已插入，fanout/距离受控</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-8"><span>density ≈ 67.975%，overflow/hotspot 可接受</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-9"><span>WNS/TNS 可接受，内部 path group 已看</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-10"><span>已知 placement 后 short 是假违例</span></label>
+      <label class="check"><input type="checkbox" data-key="l2-11"><span>db 已保存</span></label>
+    </div>
+
+    <div class="card">
+      <h4 style="margin-top:0">Lab3 · CTS <span class="tag lab3">Lab 3</span></h4>
+      <label class="check"><input type="checkbox" data-key="l3-1"><span>已恢复 placement db</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-2"><span>opt_skew / clock inverter / max fanout 已设置</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-3"><span>target skew 合理（非 0），transition 已约束</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-4"><span>clock inverter 仅用 LVT X6/X8/X12/X16</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-5"><span>NDR：top/trunk 2W2S，leaf 1W2S</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-6"><span>clock spec 已生成/检查</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-7"><span><code>clock_opt_design</code> 完成</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-8"><span>latency/skew 已看（约 344–354 ps / 10 ps）</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-9"><span>CTD 已看最长 clock path，无异常绕行</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-10"><span>post-CTS 后 setup/hold/DRV clean</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-11"><span>density ≈ 62.039%，overflow = 0</span></label>
+      <label class="check"><input type="checkbox" data-key="l3-12"><span>db 已保存</span></label>
+    </div>
+
+    <div class="card">
+      <h4 style="margin-top:0">Lab4 · Route <span class="tag lab4">Lab 4</span></h4>
+      <label class="check"><input type="checkbox" data-key="l4-1"><span>已恢复 post-CTS db</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-2"><span>route effort / RC extraction / uncertainty 已设置</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-3"><span><code>route_design</code> 完成，所有 signal net 已连接</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-4"><span>post-route setup/hold 优化已跑</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-5"><span><code>time_design</code> 结果 clean，DRV clean</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-6"><span>已读 timing report：MET、begin/end、path group、CPPR、slack</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-7"><span>已理解 setup 修复（upsize/VT swap/buffer/split fanout）</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-8"><span>已理解 hold 修复，并先确认 setup margin</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-9"><span>ECO 后已 <code>place_detail -eco</code> + <code>route_eco</code></span></label>
+      <label class="check"><input type="checkbox" data-key="l4-10"><span>无 open、无 short</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-11"><span><code>check_drc -limit 0</code> clean（marker 已清）</span></label>
+      <label class="check"><input type="checkbox" data-key="l4-12"><span>设计已保存</span></label>
+    </div>
+
+    <div class="card">
+      <h4 style="margin-top:0">Lab5 · ChipFinish <span class="tag lab4">Lab 5</span></h4>
+      <label class="check"><input type="checkbox" data-key="l5-1"><span>已恢复 <code>06_route_opt_final.enc</code></span></label>
+      <label class="check"><input type="checkbox" data-key="l5-2"><span><code>outputs/</code> 目录已创建</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-3"><span>DECAP filler 已插入（大→小排列）</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-4"><span>普通 filler 已插入（大→小排列）</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-5"><span><code>check_filler</code> 已通过</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-6"><span>PG 已重连（VDD/VSS pgpin + tie）</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-7"><span><code>check_place</code> / <code>check_floorplan</code> 通过</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-8"><span>connectivity clean（忽略弱/软连接、悬空线）</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-9"><span><code>check_drc -limit 0</code> clean（如有 short 已用 <code>route_eco</code> 修）</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-10"><span>design summary + power report 已生成</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-11"><span>netlist、DEF、MMMC 已导出</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-12"><span>SPEF×2 corner 已提取，RC effort = signoff</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-13"><span>GDS 已 stream out（layer map + merge cell gds）</span></label>
+      <label class="check"><input type="checkbox" data-key="l5-14"><span><code>dbs/07_final.enc</code> 已保存</span></label>
+    </div>
+  </div>
+
+  <div style="margin-top:14px;display:flex;gap:8px;align-items:center">
+    <button class="btn" id="resetChecks" type="button">重置全部勾选</button>
+    <span class="small muted">勾选保存在本地浏览器，仅用于个人复习。</span>
+  </div>
+
+  <h3>最终 signoff 前的自查</h3>
+  <ul class="clean">
+    <li>所有 path group 的 WNS/TNS 为正，或已知剩余违例的原因与处理方案。</li>
+    <li>DRV clean：transition/capacitance/fanout 无遗漏。</li>
+    <li>DRC clean：无 spacing/width/via/enclosure 违例；无 open/short。</li>
+    <li>density/overflow/hotspot 在可接受范围，没有明显局部拥塞。</li>
+    <li>电源网络完整：PG 条纹、via、rail 连接正确，IR/EM 后续再签。</li>
+    <li>数据库、DEF、报告、脚本版本一致，能复现本次结果。</li>
+  </ul>
+</section>
+
+<!-- ============================================================
+     11 GLOSSARY
+     ============================================================ -->
+<section class="section" id="glossary">
+  <div class="section-head"><span class="num">11</span><h2>术语表与实验数据</h2></div>
+
+  <h3>术语速查</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>术语</th><th>英文 / 缩写</th><th>一句话解释</th></tr></thead>
+      <tbody>
+        <tr><td>宏单元</td><td>Hard Macro</td><td>预先设计好、版图固定、不可修改的功能单元，如 SRAM、IP core。</td></tr>
+        <tr><td>标准单元</td><td>Standard Cell</td><td>预先设计并验证的基本逻辑单元（inverter、AND/OR、DFF 等）。</td></tr>
+        <tr><td>LEF</td><td>Library Exchange Format</td><td>物理抽象视图：尺寸、pin、blockage、工艺层规则。</td></tr>
+        <tr><td>LIB</td><td>Liberty</td><td>时序/功耗视图，PVT 下的 LUT 参数。</td></tr>
+        <tr><td>SDC</td><td>Synopsys Design Constraints</td><td>基于 Tcl 的约束文件，描述时钟、I/O、设计规则等。</td></tr>
+        <tr><td>MMMC</td><td>Multi-Mode Multi-Corner</td><td>多模式多工艺角分析视图。</td></tr>
+        <tr><td>DEF</td><td>Design Exchange Format</td><td>物理交换格式，记录 floorplan 几何信息。</td></tr>
+        <tr><td>DRV</td><td>Design Rule Violation</td><td>电学/时序违例：transition、cap、fanout、wire length。</td></tr>
+        <tr><td>DRC</td><td>Design Rule Check</td><td>制造/几何规则检查：spacing、width、via 等。</td></tr>
+        <tr><td>CTS</td><td>Clock Tree Synthesis</td><td>时钟树综合，把理想时钟变成真实 buffer/inverter 树。</td></tr>
+        <tr><td>Skew</td><td>Clock Skew</td><td>同一时钟到不同寄存器的时间差。</td></tr>
+        <tr><td>Latency</td><td>Clock Latency</td><td>时钟从源点到 sink 的绝对延迟。</td></tr>
+        <tr><td>Common Path</td><td>Common Clock Path</td><td>多条时钟路径共享的物理段。</td></tr>
+        <tr><td>NDR</td><td>Non-Default Rule</td><td>非默认绕线规则，如 2W2S。</td></tr>
+        <tr><td>2W2S</td><td>Double Width Double Space</td><td>双倍线宽 + 双倍间距。</td></tr>
+        <tr><td>Useful Skew</td><td>—</td><td>故意调整时钟到达时间，借用 slack 修时序。</td></tr>
+        <tr><td>OCV</td><td>On-Chip Variation</td><td>芯片内 PVT 波动导致的延迟差异。</td></tr>
+        <tr><td>CPPR</td><td>Clock Reconvergence Pessimism Removal</td><td>去掉公共时钟路径重复计算的悲观量。</td></tr>
+        <tr><td>WNS / TNS</td><td>Worst / Total Negative Slack</td><td>最差负 slack / 所有负 slack 之和。</td></tr>
+        <tr><td>Halo</td><td>Placement Halo</td><td>macro 周围随 macro 移动的禁放保护圈。</td></tr>
+        <tr><td>Tap Cell</td><td>Well Tap</td><td>给衬底/阱提供电位的规则单元。</td></tr>
+        <tr><td>Tie Cell</td><td>TieHigh / TieLow</td><td>提供高/低电位，避免 gate 直接接电源/地。</td></tr>
+        <tr><td>Global Route</td><td>—</td><td>gcell 级全局布线规划。</td></tr>
+        <tr><td>Detail Route</td><td>—</td><td>实际 track 上的几何布线。</td></tr>
+        <tr><td>Search &amp; Repair</td><td>—</td><td>迭代修复 DRC/short/open。</td></tr>
+        <tr><td>Track</td><td>Routing Track</td><td>每层金属的走线"车道"，有方向与 pitch。</td></tr>
+        <tr><td>ECO</td><td>Engineering Change Order</td><td>工程变更：手动改单元/连线并局部重绕。</td></tr>
+        <tr><td>CTD</td><td>Clock Tree Debugger</td><td>Innovus 中查看时钟树路径的工具。</td></tr>
+        <tr><td>QoR</td><td>Quality of Result</td><td>结果质量：timing、density、overflow、DRC 等。</td></tr>
+        <tr><td>PG</td><td>Power / Ground</td><td>电源/地网络。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>实验数据汇总</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>阶段</th><th>指标</th><th>数值 / 说明</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="5">Lab1 Floorplan</td><td>设计规模</td><td>≈426 instances、36 I/O、1 SRAM、607 nets</td></tr>
+        <tr><td>Die</td><td>125.84 µm × 95 µm</td></tr>
+        <tr><td>Core2die</td><td>左右 3.64 µm，上下 3.6 µm</td></tr>
+        <tr><td>PG</td><td>M6/M5 6 µm，M4 1 µm；8 条 M6 stripes</td></tr>
+        <tr><td>DRC</td><td>初检 2 个 M4 short，修复后 0</td></tr>
+        <tr><td rowspan="3">Lab2 Placement</td><td>Density</td><td>67.975%</td></tr>
+        <tr><td>Timing</td><td>WNS/TNS 可接受，内部 path group 优先</td></tr>
+        <tr><td>假违例</td><td>placement 后 short 为 global route 估算，可忽略</td></tr>
+        <tr><td rowspan="4">Lab3 CTS</td><td>Max latency</td><td>354 ps（课堂另一次 358 ps）</td></tr>
+        <tr><td>Min latency</td><td>344 ps（课堂另一次 354 ps）</td></tr>
+        <tr><td>Skew</td><td>10 ps（课堂另一次 4 ps）</td></tr>
+        <tr><td>Density / overflow</td><td>62.039% / 0</td></tr>
+        <tr><td rowspan="4">Lab4 Route</td><td>Timing report 示例</td><td>Required 2.92 ns，Arrival 2.486 ns，Slack +0.434 ns</td></tr>
+        <tr><td>CPPR 示例</td><td>1 ns 公共路径，late 1.2 / early 0.9 → 0.3 ns 修正</td></tr>
+        <tr><td>手动 setup 修复</td><td>VT swap + upsize，slack 提升到 0.811 ns</td></tr>
+        <tr><td>手动 hold 修复</td><td>插 BUF2，+45 ps，hold slack 0.038 → 0.082 ns</td></tr>
+        <tr><td rowspan="3">Lab5 ChipFinish</td><td>Filler</td><td>DECAP 5 种 + 普通 filler 14 种；按尺寸降序插入</td></tr>
+        <tr><td>新 short</td><td>filler 后出现 5 个 short（信号 net vs DECAP pin），route_eco 修掉</td></tr>
+        <tr><td>输出</td><td>.v / _pv.v / .def.gz / .mmmc / .spef×2 / .gds / .enc</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="tbl-note">数值来自讲义与课堂演示，随脚本版本、run、PDK corner 变化；用于理解量级与判断趋势，不作为固定答案。</p>
+
+  <h3>资料索引</h3>
+  <ul class="clean">
+    <li><strong>Lab1：</strong>EE291F_Innovus_Lab1_Floorplan.pdf · <code>scripts/01_init.tcl</code>、<code>02_floorplan_pg.tcl</code></li>
+    <li><strong>Lab2：</strong>EE291F_Innovus_Lab2_Placement.pdf · <code>scripts/03_place.tcl</code></li>
+    <li><strong>Lab3：</strong>EE291F_Innovus_Lab3_CTS.pdf · <code>scripts/04_cts.tcl</code></li>
+    <li><strong>Lab4：</strong>EE291F_Innovus_Lab4_Route.pdf · <code>scripts/05_route_opt.tcl</code></li>
+    <li><strong>Lab5：</strong>EE291F_Innovus_Lab5_Finish.pdf · <code>scripts/06_chipfinish.tcl</code> · <code>scripts/fix_drc.tcl</code> · GitHub <a href="https://github.com/pineklll/Innovus-flow-cx291f">course repo</a></li>
+    <li><strong>课堂录音：</strong>VLSI-cts-1 / 2 / 3（CTS） · VLSI-chipfinish（ChipFinish）</li>
+  </ul>
+
+  <div class="callout good" style="margin-top:26px">
+    <div class="ct">最后一句</div>
+    <p>后端实现的核心不是记住多少命令，而是建立一条判断链：<strong>这个数字说明什么 → 根因在哪 → 现在能修还是该回退 → 修完怎么验证</strong>。四个 Lab 是这条判断链的四次练习。</p>
+  </div>
+</section>
+
+<footer>
+  <div>EE291F · Innovus 数字后端实现学习手册 · 依据 Lab1–Lab4 讲义与三次 CTS 课堂录音整理</div>
+  <div style="margin-top:4px">命令、路径与数值以课程脚本和实际运行日志为准。页面可离线打开；打印时自动隐藏侧栏。</div>
+</footer>
+
+</div><!-- /wrap -->
+</main>
+
+<button class="to-top" id="toTop" aria-label="回到顶部">↑</button>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- theme ---------- */
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('themeBtn');
+  function setTheme(t){
+    root.dataset.theme = t;
+    try{ localStorage.setItem('ee291f-theme', t); }catch(e){}
+    themeBtn.textContent = t === 'dark' ? '☀ 浅色' : '🌙 深色';
+  }
+  var saved = null;
+  try{ saved = localStorage.getItem('ee291f-theme'); }catch(e){}
+  setTheme(saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  themeBtn.addEventListener('click', function(){
+    setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  /* ---------- print ---------- */
+  function openAllQA(){
+    document.querySelectorAll('details.qa').forEach(function(d){ d.open = true; });
+  }
+  window.addEventListener('beforeprint', openAllQA);
+  document.getElementById('printBtn').addEventListener('click', function(){
+    openAllQA();
+    window.print();
+  });
+
+  /* ---------- mobile nav ---------- */
+  var body = document.body;
+  document.getElementById('menuBtn').addEventListener('click', function(){ body.classList.toggle('nav-open'); });
+  document.getElementById('overlay').addEventListener('click', function(){ body.classList.remove('nav-open'); });
+  document.querySelectorAll('#nav a').forEach(function(a){
+    a.addEventListener('click', function(){ body.classList.remove('nav-open'); });
+  });
+
+  /* ---------- progress ---------- */
+  var progress = document.getElementById('progress');
+  var toTop = document.getElementById('toTop');
+  function onScroll(){
+    var h = document.documentElement.scrollHeight - window.innerHeight;
+    var y = window.scrollY || document.documentElement.scrollTop;
+    progress.style.width = (h > 0 ? (y / h * 100) : 0) + '%';
+    toTop.classList.toggle('show', y > 600);
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+  toTop.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+
+  /* ---------- active nav ---------- */
+  var links = Array.prototype.slice.call(document.querySelectorAll('#nav a'));
+  var sections = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  function setActive(){
+    var y = (window.scrollY || document.documentElement.scrollTop) + 140;
+    var idx = 0;
+    for(var i=0;i<sections.length;i++){
+      if(sections[i] && sections[i].offsetTop <= y) idx = i;
+    }
+    links.forEach(function(a,i){ a.classList.toggle('active', i === idx); });
+  }
+  window.addEventListener('scroll', setActive, {passive:true});
+  window.addEventListener('resize', setActive);
+  setActive();
+
+  /* ---------- nav search ---------- */
+  var search = document.getElementById('navSearch');
+  search.addEventListener('input', function(){
+    var q = search.value.trim().toLowerCase();
+    document.querySelectorAll('#nav .nav-group').forEach(function(g){
+      var any = false;
+      g.querySelectorAll('li').forEach(function(li){
+        var hit = !q || li.textContent.toLowerCase().indexOf(q) !== -1;
+        li.style.display = hit ? '' : 'none';
+        if(hit) any = true;
+      });
+      g.style.display = any ? '' : 'none';
+    });
+  });
+  document.addEventListener('keydown', function(e){
+    if(e.key === '/' && document.activeElement !== search && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
+      e.preventDefault(); search.focus();
+    }
+    if(e.key === 'Escape' && document.activeElement === search){ search.value=''; search.dispatchEvent(new Event('input')); search.blur(); }
+  });
+
+  /* ---------- copy buttons ---------- */
+  document.querySelectorAll('pre').forEach(function(pre){
+    var btn = document.createElement('button');
+    btn.className = 'copy'; btn.type = 'button'; btn.textContent = '复制';
+    btn.addEventListener('click', function(){
+      var text = pre.innerText;
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){ btn.textContent='已复制'; setTimeout(function(){btn.textContent='复制';},1200); });
+      }else{
+        var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+        ta.select(); try{ document.execCommand('copy'); btn.textContent='已复制'; }catch(e){}
+        document.body.removeChild(ta); setTimeout(function(){btn.textContent='复制';},1200);
+      }
+    });
+    pre.appendChild(btn);
+  });
+
+  /* ---------- checklist persistence ---------- */
+  document.querySelectorAll('input[type="checkbox"][data-key]').forEach(function(cb){
+    var key = 'ee291f-check:' + cb.dataset.key;
+    try{ cb.checked = localStorage.getItem(key) === '1'; }catch(e){}
+    cb.addEventListener('change', function(){
+      try{ localStorage.setItem(key, cb.checked ? '1' : '0'); }catch(e){}
+    });
+  });
+  var reset = document.getElementById('resetChecks');
+  if(reset){
+    reset.addEventListener('click', function(){
+      document.querySelectorAll('input[type="checkbox"][data-key]').forEach(function(cb){
+        cb.checked = false;
+        try{ localStorage.removeItem('ee291f-check:' + cb.dataset.key); }catch(e){}
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>
